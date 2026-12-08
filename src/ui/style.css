@@ -84,6 +84,9 @@ button.on { background: var(--accent); color: #222; border-color: var(--accent);
 #help[hidden] { display: none; }
 #help h3 { margin: 0 0 8px; }
 #help ul { padding-left: 18px; line-height: 1.7; margin: 0 0 12px; }
+#confirm { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(360px, 90vw); background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px; }
+#confirm[hidden] { display: none; }
+#confirm div { display: flex; justify-content: flex-end; gap: 8px; }
 #toast { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); background: var(--accent); color: #222; padding: 6px 14px; border-radius: 999px; font-weight: 700; }
 #toast[hidden] { display: none; }
 

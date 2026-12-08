@@ -57,6 +57,7 @@ export function initUI() {
       </ul>
       <button id="help-close">知道了</button>
     </div>
+    <div id="confirm" hidden><p id="confirm-msg"></p><div><button id="confirm-no">取消</button><button id="confirm-yes" class="on">確定</button></div></div>
     <div id="toast" hidden></div>
     <input type="file" id="import-file" accept="application/json,.json" hidden />
   `;
@@ -85,7 +86,7 @@ export function initUI() {
     if (act === 'save') toast(app.save() ? '已存檔' : '存檔失敗（瀏覽器可能不允許儲存）');
     if (act === 'export') exportSave();
     if (act === 'import') $<HTMLInputElement>('#import-file').click();
-    if (act === 'new' && confirm('開新世界會覆蓋目前的存檔，確定嗎？')) { app.newWorld(); app.save(); toast('新世界誕生了'); }
+    if (act === 'new') ask('開新世界會覆蓋目前的存檔，確定嗎？', () => { app.newWorld(); app.save(); toast('新世界誕生了'); });
     if (act === 'help') $('#help').hidden = false;
   });
   $<HTMLInputElement>('#import-file').addEventListener('change', async (e) => {
@@ -312,6 +313,11 @@ function startRename(n: Npc) {
 }
 
 function exportSave() {
+  // 有些環境（例如內嵌頁面）不允許下載，改成複製到剪貼簿
+  if (window.self !== window.top) {
+    navigator.clipboard?.writeText(app.world.serialize()).then(() => toast('存檔內容已複製到剪貼簿'), () => toast('這裡不能匯出，請改用正式網址'));
+    return;
+  }
   const blob = new Blob([app.world.serialize()], { type: 'application/json' });
   const a = document.createElement('a');
   const { day } = fmtTime(app.world.t);
@@ -319,6 +325,18 @@ function exportSave() {
   a.download = `sandbox-village-day${day}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/** 頁內確認框（有些環境不允許瀏覽器的 confirm） */
+function ask(msg: string, onYes: () => void) {
+  const box = $('#confirm');
+  $('#confirm-msg').textContent = msg;
+  box.hidden = false;
+  const close = () => { box.hidden = true; yes.onclick = no.onclick = null; };
+  const yes = $<HTMLButtonElement>('#confirm-yes');
+  const no = $<HTMLButtonElement>('#confirm-no');
+  yes.onclick = () => { close(); onYes(); };
+  no.onclick = close;
 }
 
 let toastTimer = 0;
