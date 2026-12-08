@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""從 LimeZu 素材 zip 擷取遊戲用到的圖，輸出到 public/assets。
+
+用法: python3 tools/build_assets.py <素材zip所在資料夾>
+只會輸出實際用到的圖，不會把整包素材放進 repo。
+"""
+import io, json, os, re, sys, zipfile
+import numpy as np
+from PIL import Image
+
+SRC = sys.argv[1] if len(sys.argv) > 1 else '/mnt/user-data/uploads/sandboxvilliage'
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, 'public', 'assets')
+
+ext = zipfile.ZipFile(os.path.join(SRC, 'modernexteriors-win.zip'))
+inte = zipfile.ZipFile(os.path.join(SRC, 'moderninteriors-win.zip'))
+ext_names = ext.namelist()
+int_names = inte.namelist()
+
+def load(z, name):
+    return Image.open(io.BytesIO(z.read(name))).convert('RGBA')
+
+def save(im, rel):
+    p = os.path.join(OUT, rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    im.save(p, optimize=True)
+    return rel
+
+manifest = {'tiles': {}, 'objects': {}, 'char': {}}
+
+# ---------- 地形：把 GameMaker 47 格 autotile 轉成 16 格 marching squares ----------
+GM = 'Modern_Exteriors_16x16/Autotiles_16x16/Game_Maker_Studio_Autotiles_Singles_16x16/Game_Maker_Studio_Autotiles_Singles_16x16_{}.png'
+
+def corner_samples(t):
+    return [t[1:5, 1:5, :3].reshape(-1, 3).mean(0), t[1:5, 11:15, :3].reshape(-1, 3).mean(0),
+            t[11:15, 1:5, :3].reshape(-1, 3).mean(0), t[11:15, 11:15, :3].reshape(-1, 3).mean(0)]
+
+def convert_autotile(set_id):
+    """回傳 (16格圖, 純外側地形格圖)。mask 位元: 1=左上 2=右上 4=左下 8=右下，1 表示該角是內側地形。"""
+    im = np.array(load(ext, GM.format(set_id))).astype(int)
+    tiles = []
+    for ty in range(im.shape[0] // 16):
+        for tx in range(im.shape[1] // 16):
+            t = im[ty*16:ty*16+16, tx*16:tx*16+16]
+            tiles.append(None if (t[:, :, 3] < 255).any() else t)
+    allc = np.array([c for t in tiles if t is not None for c in corner_samples(t)])
+    c0 = allc[allc.sum(1).argmin()]; c1 = allc[allc.sum(1).argmax()]
+    for _ in range(30):
+        lab = ((allc - c0) ** 2).sum(1) > ((allc - c1) ** 2).sum(1)
+        c0, c1 = allc[~lab].mean(0), allc[lab].mean(0)
+    # 綠色（草地）當外側
+    if c0[1] - max(c0[0], c0[2]) < c1[1] - max(c1[0], c1[2]):
+        c0, c1 = c1, c0
+    best = {}
+    for i, t in enumerate(tiles):
+        if t is None: continue
+        m = 0
+        for k, c in enumerate(corner_samples(t)):
+            if ((c - c1) ** 2).sum() < ((c - c0) ** 2).sum(): m |= 1 << k
+        px = t[:, :, :3].reshape(-1, 3)
+        frac = (((px - c1) ** 2).sum(1) < ((px - c0) ** 2).sum(1)).mean()
+        dev = abs(frac - bin(m).count('1') / 4)
+        if m not in best or dev < best[m][0]:
+            best[m] = (dev, t)
+    assert len(best) == 16, f'autotile {set_id} 只找到 {len(best)} 種'
+    strip = np.zeros((16, 256, 4), dtype=np.uint8)
+    for m in range(16):
+        strip[:, m*16:(m+1)*16] = best[m][1]
+    return Image.fromarray(strip)
+
+for key, sid in [('dirt', 1), ('water', 3)]:
+    manifest['tiles'][key] = save(convert_autotile(sid), f'tiles/{key}.png')
+
+# 草地：第 0 格是素色草地，其後是帶少量花草的變化格（地圖上稀疏點綴）
+def grass_tiles():
+    ref = np.array(load(ext, GM.format(1))).astype(int)
+    im = np.array(load(ext, TS + '1_Terrains_and_Fences_16x16.png')).astype(int)
+    found = []
+    for ty in range(im.shape[0] // 16):
+        for tx in range(im.shape[1] // 16):
+            t = im[ty*16:ty*16+16, tx*16:tx*16+16]
+            if (t[:, :, 3] < 255).any(): continue
+            m = t[:, :, :3].reshape(-1, 3).mean(0)
+            if not (m[1] > m[0] + 30 and m[1] > m[2] + 20): continue
+            n = len({tuple(p) for p in t[:, :, :3].reshape(-1, 3)})
+            found.append((n, tx, ty, t))
+    found.sort(key=lambda f: f[0])
+    plain = found[0][3]
+    base = tuple(np.bincount((plain[:, :, 0] * 65536 + plain[:, :, 1] * 256 + plain[:, :, 2]).ravel()).argmax().__int__().to_bytes(3, 'big'))
+    deco, seen = [], set()
+    for n, tx, ty, t in found[1:]:
+        if not 3 <= n <= 6: continue
+        # 只要底色和素色草地相同的
+        if (t[:, :, :3].reshape(-1, 3) == base).all(1).mean() < 0.75: continue
+        key = t.tobytes()
+        if key in seen: continue
+        seen.add(key); deco.append(t)
+        if len(deco) >= 8: break
+    strip = np.concatenate([plain] + deco, axis=1).astype(np.uint8)
+    return Image.fromarray(strip)
+
+TS = 'Modern_Exteriors_16x16/ME_Theme_Sorter_16x16/'
+g = grass_tiles()
+manifest['tiles']['grass'] = save(g, 'tiles/grass.png')
+manifest['tiles']['grassVariants'] = g.width // 16
+
+# ---------- 物件 ----------
+TS = 'Modern_Exteriors_16x16/ME_Theme_Sorter_16x16/'
+OBJECTS = {
+    'villa_1': '7_Villas_Singles_16x16/ME_Singles_Villas_16x16_Villa_1.png',
+    'villa_2': '7_Villas_Singles_16x16/ME_Singles_Villas_16x16_Villa_2.png',
+    'villa_3': '7_Villas_Singles_16x16/ME_Singles_Villas_16x16_Villa_3.png',
+    'villa_4': '7_Villas_Singles_16x16/ME_Singles_Villas_16x16_Villa_4.png',
+    'villa_5': '7_Villas_Singles_16x16/ME_Singles_Villas_16x16_Villa_5.png',
+    'tree_1': '7_Villas_Singles_16x16/ME_Singles_Villas_16x16_Tree_1.png',
+    'tree_2': '7_Villas_Singles_16x16/ME_Singles_Villas_16x16_Tree_2.png',
+    'tree_3': '7_Villas_Singles_16x16/ME_Singles_Villas_16x16_Tree_3.png',
+    'tree_4': '7_Villas_Singles_16x16/ME_Singles_Villas_16x16_Tree_4.png',
+    'lemonade_1': '7_Villas_Singles_16x16/ME_Singles_Villas_16x16_Lemonade_Stand_1.png',
+    'lemonade_2': '7_Villas_Singles_16x16/ME_Singles_Villas_16x16_Lemonade_Stand_2.png',
+    'picnic_1': '7_Villas_Singles_16x16/ME_Singles_Villas_16x16_Picnic_1.png',
+    'picnic_5': '7_Villas_Singles_16x16/ME_Singles_Villas_16x16_Picnic_5.png',
+    'market': '9_Shopping_Center_and_Markets_Singles_16x16/ME_Singles_Shopping_Center_and_Markets_16x16_Market_Small_10.png',
+    'kiosk_icecream': '3_City_Props_Singles_16x16/ME_Singles_City_Props_16x16_Kiosk_Icecream.png',
+    'kiosk_coffee': '3_City_Props_Singles_16x16/ME_Singles_City_Props_16x16_Kiosk_Coffee_Cup.png',
+    'bench_1': '3_City_Props_Singles_16x16/ME_Singles_City_Props_16x16_Bench_1.png',
+    'bench_2': '3_City_Props_Singles_16x16/ME_Singles_City_Props_16x16_Bench_2.png',
+    'lamp': '3_City_Props_Singles_16x16/ME_Singles_City_Props_16x16_Street_Lamp_1.png',
+    'shrub': '3_City_Props_Singles_16x16/ME_Singles_City_Props_16x16_Shrub_11.png',
+    'fountain': '17_Garden_Singles_16x16/ME_Singles_Garden_16x16_Fountain_3_1.png',
+    'angel': '17_Garden_Singles_16x16/ME_Singles_Garden_16x16_Angel_Statue_1.png',
+    'chapel': '19_Graveyard_Singles_16x16/ME_Singles_Graveyard_16x16_Grace_Chapel.png',
+    'cross_1': '19_Graveyard_Singles_16x16/ME_Singles_Graveyard_16x16_Grey_Cross_1.png',
+    'cross_3': '19_Graveyard_Singles_16x16/ME_Singles_Graveyard_16x16_Grey_Cross_3.png',
+    'dead_tree': '19_Graveyard_Singles_16x16/ME_Singles_Graveyard_16x16_Big_Tree_.png',
+}
+for key, rel in OBJECTS.items():
+    im = load(ext, TS + rel)
+    manifest['objects'][key] = {'file': save(im, f'obj/{key}.png'), 'w': im.width, 'h': im.height}
+
+alt = load(inte, '3_Animated_objects/16x16/spritesheets/animated_blood_altar.png')
+manifest['objects']['altar'] = {'file': save(alt, 'obj/altar.png'), 'w': 48, 'h': 64, 'frames': alt.width // 48}
+
+# ---------- 角色零件：只保留第 0~9 列動畫（靜止、待機、走路、睡、坐、手機、推車、撿東西） ----------
+CG = '2_Characters/Character_Generator/'
+ROWS = 10
+LAYERS = {'body': 'Bodies', 'eyes': 'Eyes', 'outfit': 'Outfits', 'hair': 'Hairstyles', 'acc': 'Accessories'}
+SKIP_ACC = re.compile(r'(Book|Smartphone)', re.I)
+for layer, folder in LAYERS.items():
+    names = sorted(n for n in int_names if n.startswith(f'{CG}{folder}/16x16/') and n.endswith('.png'))
+    files = []
+    for n in names:
+        base = os.path.basename(n)[:-4]
+        if layer == 'acc' and SKIP_ACC.search(base): continue
+        im = load(inte, n).crop((0, 0, 896, 32 * ROWS))
+        if im.getbbox() is None: continue
+        files.append(save(im, f'char/{layer}/{base}.png'))
+    manifest['char'][layer] = files
+    print(layer, len(files))
+
+with open(os.path.join(OUT, 'manifest.json'), 'w', encoding='utf-8') as f:
+    json.dump(manifest, f, ensure_ascii=False, indent=1)
+print('done ->', OUT)
