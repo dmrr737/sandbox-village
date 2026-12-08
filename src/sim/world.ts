@@ -10,7 +10,7 @@ export const SAVE_VERSION = 1;
 export const MIN_PER_DAY = 1440;
 /** 遊戲 1 年 = 3600 遊戲分鐘（約現實 2.5 天） */
 export const MIN_PER_YEAR = 3600;
-const STEP = 0.05; // 每個模擬步長（遊戲分鐘）
+const STEP = 1 / 60; // 每個模擬步長（遊戲分鐘），1 倍速時約等於一個畫面幀
 const GRAVITY = 30; // 格/秒²（拋擲用，1 遊戲分鐘當 1 秒算）
 
 export interface CharParts {
@@ -634,7 +634,7 @@ export class World {
     const line = (task.nextLine ?? 0) <= this.t;
     switch (task.kind) {
       case 'chat': {
-        n.social = clamp(n.social + 2 * STEP, 0, 100);
+        n.social = clamp(n.social + 2 * STEP, 0, 100); // 每步
         n.fun = clamp(n.fun + 0.4 * STEP, 0, 100);
         o.fun = clamp(o.fun + 0.4 * STEP, 0, 100);
         if (line) {
