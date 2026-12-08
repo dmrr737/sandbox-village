@@ -105,19 +105,22 @@ export class GameScene extends Phaser.Scene {
     for (const o of w.map.objects) {
       const def = o.def;
       const key = 'obj:' + def.sprite;
-      const img = def.frames ? this.add.sprite(o.x * T, o.y * T, key, 0) : this.add.image(o.x * T, o.y * T, key);
-      img.setOrigin(0, 0);
-      const flat = def.kind === 'bench' || def.kind === 'picnic';
+      const img = def.frames ? this.add.sprite(0, 0, key, 0) : this.add.image(0, 0, key);
+      // 圖片左下角對齊物件範圍的左下角
+      img.setOrigin(0, 1).setPosition(o.x * T, (o.y + def.h) * T);
+      const flat = def.kind === 'bench' || def.kind === 'picnic' || def.kind === 'flat' || def.kind === 'seat';
       const bottom = def.block ? def.block[1] + def.block[3] : def.h;
-      img.setDepth(flat ? (o.y + 0.5) * T : (o.y + bottom) * T);
+      img.setDepth(flat ? (o.y + 0.3) * T - 20 : (o.y + bottom) * T - 0.5);
       if (def.frames && img instanceof Phaser.GameObjects.Sprite) {
         const ak = 'anim:' + def.sprite;
-        if (!this.anims.exists(ak)) this.anims.create({ key: ak, frames: this.anims.generateFrameNumbers(key, { start: 0, end: def.frames - 1 }), frameRate: 6, repeat: -1 });
+        if (!this.anims.exists(ak)) this.anims.create({ key: ak, frames: this.anims.generateFrameNumbers(key, { start: 0, end: def.frames - 1 }), frameRate: def.kind === 'campfire' ? 10 : 6, repeat: -1 });
         img.play(ak);
       }
       this.objectSprites.push(img);
-      if (def.kind === 'lamp') {
-        const l = this.add.image(o.x * T + 10, o.y * T + 8, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(1e6 + 1).setAlpha(0);
+      if (def.glow) {
+        const l = this.add.image((o.x + def.glow[0]) * T, (o.y + def.glow[1]) * T, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(1e6 + 1).setAlpha(0);
+        if (def.kind === 'campfire') l.setScale(1.6);
+        if (def.kind === 'altar') l.setTint(0xff6060);
         this.lampGlows.push(l);
       }
     }
@@ -129,7 +132,7 @@ export class GameScene extends Phaser.Scene {
       this.zoomed = true;
       cam.setZoom(Math.max(this.minZoom(), this.scale.width < 700 ? 2 : 3));
     }
-    cam.centerOn(31 * T, 19 * T);
+    cam.centerOn(26 * T, 17 * T);
     cam.roundPixels = true;
   }
 
@@ -315,7 +318,8 @@ export class GameScene extends Phaser.Scene {
     else if (h >= 20 || h < 5) dark = 1;
     else if (h >= 5 && h < 7) dark = 1 - (h - 5) / 2;
     this.night.setFillStyle(0x0b1030, dark * 0.55);
-    for (const l of this.lampGlows) l.setAlpha(dark * 0.8);
+    const flicker = 0.9 + Math.sin(this.time.now / 130) * 0.05 + Math.sin(this.time.now / 57) * 0.05;
+    for (const l of this.lampGlows) l.setAlpha(dark * 0.85 * flicker);
   }
 
   // ---------- 輸入 ----------

@@ -138,6 +138,55 @@ for key, rel in OBJECTS.items():
     im = load(ext, TS + rel)
     manifest['objects'][key] = {'file': save(im, f'obj/{key}.png'), 'w': im.width, 'h': im.height}
 
+# 動畫物件：營火、小噴泉
+ANIM = 'Modern_Exteriors_16x16/Animated_16x16/Animated_sheets_16x16/'
+for key, rel, fw, fh in [('campfire', 'Campfire_16x16.png', 16, 32), ('garden_fountain', 'Garden_Fountain_2_16x16.png', 32, 48)]:
+    im = load(ext, ANIM + rel)
+    manifest['objects'][key] = {'file': save(im, f'obj/{key}.png'), 'w': fw, 'h': fh, 'frames': im.width // fw}
+
+# 森林小鎮用的 Modern Exteriors 物件
+EXTRA = {
+    'kiosk_mushroom': '3_City_Props_Singles_16x16/ME_Singles_City_Props_16x16_Kiosk_Mushroom_1.png',
+    'stump': '11_Camping_Singles_16x16/ME_Singles_Camping_16x16_Stump_1.png',
+    'fishing_spot': '11_Camping_Singles_16x16/ME_Singles_Camping_16x16_Fishing_Spot_1.png',
+    'lantern': '11_Camping_Singles_16x16/ME_Singles_Camping_16x16_Lantern_1.png',
+    'bush_20': '17_Garden_Singles_16x16/ME_Singles_Garden_16x16_Bush_20.png',
+    'bush_21': '17_Garden_Singles_16x16/ME_Singles_Garden_16x16_Bush_21.png',
+    'bush_22': '17_Garden_Singles_16x16/ME_Singles_Garden_16x16_Bush_22.png',
+    'bush_23': '17_Garden_Singles_16x16/ME_Singles_Garden_16x16_Bush_23.png',
+}
+for i in range(1, 7):
+    EXTRA[f'mushrooms_{i}'] = f'11_Camping_Singles_16x16/ME_Singles_Camping_16x16_Mushrooms_{i}.png'
+for key, rel in EXTRA.items():
+    im = load(ext, TS + rel)
+    manifest['objects'][key] = {'file': save(im, f'obj/{key}.png'), 'w': im.width, 'h': im.height}
+
+# Serene Village：小木屋、樹、花、柵欄、石頭、招牌
+sv = Image.open(io.BytesIO(zipfile.ZipFile(os.path.join(SRC, 'Serene_Village_revamped_v1.9.zip')).read('SERENE_VILLAGE_REVAMPED/Serene_Village_16x16.png'))).convert('RGBA')
+SV = {
+    'sv_tree_0': (144, 202, 32, 38), 'sv_tree_1': (176, 202, 32, 38), 'sv_tree_2': (208, 202, 32, 38), 'sv_tree_3': (240, 202, 32, 38),
+    'sv_tree_4': (274, 212, 26, 28),
+    'sv_flower_red': (33, 194, 14, 13), 'sv_flower_blue': (49, 194, 14, 13), 'sv_flower_yellow': (65, 194, 14, 13),
+    'sv_flower_white': (81, 194, 14, 13), 'sv_flower_sky': (97, 194, 14, 13), 'sv_bush': (113, 194, 14, 14),
+    'sv_fence': (84, 208, 24, 15), 'sv_sign': (129, 209, 14, 15), 'sv_signpost': (113, 210, 14, 29), 'sv_arrow': (128, 225, 16, 15),
+    'sv_mailbox': (81, 288, 14, 16), 'sv_flowerbox_blue': (65, 288, 27, 16), 'sv_flowerbox_yellow': (97, 288, 27, 16),
+    'sv_rock_1': (35, 269, 24, 19), 'sv_rock_2': (6, 270, 21, 18), 'sv_rock_big': (32, 296, 28, 23),
+    'sv_log': (262, 534, 7, 16), 'sv_logs': (273, 535, 14, 9), 'sv_mushroom': (289, 460, 9, 10),
+    'sv_house_red': (99, 336, 56, 59), 'sv_house_red_small': (165, 400, 38, 60), 'sv_house_green': (99, 464, 56, 59),
+    'sv_house_green_small': (165, 528, 38, 60), 'sv_house_blue': (99, 592, 56, 59), 'sv_house_blue_small': (165, 656, 38, 60),
+    'sv_house_red_wide': (7, 405, 67, 54), 'sv_house_green_wide': (7, 533, 67, 54), 'sv_house_blue_wide': (7, 661, 67, 54),
+}
+for key, (x, y, w, h) in SV.items():
+    im = sv.crop((x, y, x + w, y + h))
+    info = {'file': save(im, f'obj/{key}.png'), 'w': w, 'h': h}
+    if key.startswith('sv_house'):
+        # 門口：最底下幾列不透明像素的中心
+        a = np.array(im)[:, :, 3]
+        rows = [r for r in range(h - 1, h - 6, -1) if a[r].any()]
+        xs = np.where(a[rows[0]] > 0)[0]
+        info['door'] = round(float((xs.min() + xs.max() + 1) / 2) / 16, 2)
+    manifest['objects'][key] = info
+
 alt = load(inte, '3_Animated_objects/16x16/spritesheets/animated_blood_altar.png')
 manifest['objects']['altar'] = {'file': save(alt, 'obj/altar.png'), 'w': 48, 'h': 64, 'frames': alt.width // 48}
 

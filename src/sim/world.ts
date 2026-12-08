@@ -1,5 +1,5 @@
 import { Rng, clamp } from './rng';
-import { buildMap, MapData, MapObject, isWalkable, isWaterAt } from './map';
+import { buildMap, MapData, MapObject, MAP_VERSION, isWalkable, isWaterAt } from './map';
 import { findPath, nearestWalkable, Pt } from './path';
 import type { ActionKind, Dir, Effect, LogEntry, Npc, Relation, Task } from './types';
 import traitsData from '../data/traits.json';
@@ -59,6 +59,7 @@ export class World {
       const home = homes[i % homes.length];
       this.npcs.push(this.createNpc(parts, names[i % names.length], home.id));
     }
+    this.assignJobs();
     // 室友互相認識，另外隨機認識幾個人
     for (const a of this.npcs)
       for (const b of this.npcs) {
@@ -95,7 +96,7 @@ export class World {
       stats: { str: stat(), int: stat(), agi: stat(), luk: stat(), magic: Math.round(clamp(r.normal(50, 15), 0, 100)) },
       pers: { extro: axis(), kind: axis(), diligent: axis(), brave: axis(), curious: axis() },
       traits,
-      job: r.chance(0.8) ? r.pick(JOBS).id : 'none',
+      job: 'none',
       homeId,
       money: r.int(20, 80),
       hp: 0, mp: 0, stamina: 0,
@@ -119,6 +120,20 @@ export class World {
     const w = nearestWalkable(this.map, n.x, n.y);
     if (w) { n.x = w.x + 0.5; n.y = w.y + 0.5; }
     return n;
+  }
+
+  /** 依名額分配工作，名額用完的人無業 */
+  assignJobs(only?: Npc[]) {
+    const slots: string[] = [];
+    for (const j of JOBS) for (let k = 0; k < (j.slots ?? 1); k++) slots.push(j.id);
+    const taken = new Map<string, number>();
+    for (const n of this.npcs) if (!only?.includes(n) && n.job !== 'none') taken.set(n.job, (taken.get(n.job) ?? 0) + 1);
+    const open = this.rng.shuffle(slots.filter((id) => {
+      const t = taken.get(id) ?? 0;
+      if (t > 0) { taken.set(id, t - 1); return false; }
+      return true;
+    }));
+    for (const n of only ?? this.npcs) n.job = open.pop() ?? 'none';
   }
 
   // ---------- 查詢 ----------
@@ -517,20 +532,30 @@ export class World {
         const home = o?.def.kind === 'home';
         task.until = this.t + (home ? 30 : 15);
         if (o?.def.indoor) n.indoors = o.id;
-        else this.say(n, 'eat');
+        else {
+          const staff = this.npcs.find((v) => v.task?.kind === 'work' && v.task.objId === o?.id && v.task.phase === 'do' && !v.indoors);
+          if (staff) { staff.dir = this.faceDir(staff, n); this.say(staff, 'serve', n); this.later.push({ at: this.t + 2.5, fn: () => this.say(n, 'eat') }); }
+          else this.say(n, 'eat');
+        }
         break;
       }
       case 'sleep': task.until = this.t + 24 * 60; n.indoors = o?.id; break;
       case 'work': {
-        if (!task.until || task.until <= this.t) task.until = this.t + 120;
-        if (o?.def.indoor) n.indoors = o.id;
-        else this.say(n, 'workOutdoor');
+        if (!task.until || task.until <= this.t) { task.until = this.t + 120; if (r.chance(0.4)) this.say(n, 'work_' + n.job); }
+        task.nextLine = this.t + r.range(15, 30);
+        task.label = `${JOBS.find((j) => j.id === n.job)?.name ?? ''}工作中`;
+        if (o?.def.indoor || o?.def.staffIndoor) n.indoors = o.id;
         break;
       }
       case 'rest': task.until = this.t + r.range(25, 50); n.anim = 'sit'; break;
       case 'fun': {
         task.until = this.t + r.range(20, 40);
         if (o?.def.kind === 'picnic') n.anim = 'sit';
+        if (o?.def.kind === 'campfire') {
+          n.dir = n.x < o.x + 0.5 ? 0 : 2;
+          task.until = this.t + r.range(30, 60);
+          if (r.chance(0.5)) this.say(n, 'campfire');
+        }
         if (o?.def.kind === 'fountain' && r.chance(0.5)) this.say(n, 'fountain');
         break;
       }
@@ -566,18 +591,23 @@ export class World {
         n.workedToday += dt;
         n.fun = clamp(n.fun - 1 * h, 0, 100);
         if (!n.indoors) {
-          const job = n.job;
-          if (job === 'gardener') {
-            n.anim = 'pickup';
-            if ((task.nextLine ?? 0) < this.t) {
-              // 每 20 分鐘換個地方整理
-              task.nextLine = this.t + 20;
-              if (task.start !== this.t) {
-                const spot = this.randomSpotNear(o ?? undefined, 6);
-                if (spot) { const until = task.until; this.setTask(n, { ...task, phase: 'go', dest: spot, giveUpAt: this.t + 30 }); if (n.task) { n.task.until = until; } return; }
+          const job = JOBS.find((j) => j.id === n.job);
+          n.anim = job?.style === 'roam' ? 'pickup' : 'idle';
+          if (job?.id === 'fisher' && o?.def.face !== undefined) n.dir = o.def.face as Dir;
+          if (this.t >= (task.nextLine ?? Infinity)) {
+            if (this.rng.chance(0.5)) this.say(n, 'work_' + n.job);
+            task.nextLine = this.t + this.rng.range(15, 30);
+            // 園丁、樵夫每隔一段時間換個地方
+            if (job?.style === 'roam') {
+              const wp = this.workplace(n);
+              if (wp) {
+                const until = task.until;
+                this.setTask(n, { ...task, objId: wp.obj.id, phase: 'go', dest: wp.dest, giveUpAt: this.t + 40 });
+                if (n.task) n.task.until = until;
+                return;
               }
             }
-          } else n.anim = 'idle';
+          }
         }
         break;
       }
@@ -589,6 +619,16 @@ export class World {
       case 'fun':
         n.fun = clamp(n.fun + 1.2 * dt, 0, 100);
         if (o?.def.kind === 'picnic') { n.anim = 'sit'; n.social = clamp(n.social + 0.2 * dt, 0, 100); }
+        if (o?.def.kind === 'campfire') {
+          n.anim = 'sit';
+          n.social = clamp(n.social + 0.4 * dt, 0, 100);
+          n.stamina = clamp(n.stamina + maxStamina(n) * 0.1 * (dt / 60), 0, maxStamina(n));
+          // 偶爾跟旁邊的人說話
+          if (this.rng.chance(dt / 25)) {
+            const mate = this.npcs.find((m) => m !== n && m.task?.objId === o.id && m.task.phase === 'do' && this.dist(m, n) < 4);
+            if (mate) { this.say(n, 'campfire', mate); this.changeRel(n, mate, 0.5); }
+          }
+        }
         break;
       case 'altar':
         n.fun = clamp(n.fun + 0.8 * dt, 0, 100);
@@ -754,15 +794,24 @@ export class World {
   workplace(n: Npc): { obj: MapObject; dest: Pt; indoor: boolean } | null {
     const job = JOBS.find((j) => j.id === n.job);
     if (!job) return null;
-    const kind = job.place === 'lemonade' ? 'eatery' : job.place;
-    const list = this.objectsOfKind(kind);
+    const list = this.objectsOfKind(job.place);
     if (!list.length) return null;
-    // 同一個工作地點用 id 固定分配
+    if (job.id === 'lumberjack') {
+      // 找一棵靠近小鎮、樹下可以站人的樹
+      const trees = list.filter((t) => {
+        const b = t.def.block!;
+        const x = t.x + b[0], y = t.y + b[1] + b[3];
+        return isWalkable(this.map, x, y) && x > 2 && y > 2 && x < this.map.w - 3 && y < this.map.h - 2;
+      });
+      const t = this.rng.pick(trees.length ? trees : list);
+      const b = t.def.block!;
+      return { obj: t, dest: { x: t.x + b[0] + 0.5, y: t.y + b[1] + b[3] + 0.5 }, indoor: false };
+    }
     const obj = list[n.id % list.length];
     if (job.style === 'indoor') return { obj, dest: this.entryPoint(obj), indoor: true };
     if (job.id === 'vendor') return { obj, dest: { x: obj.x + 1, y: obj.y + 0.6 }, indoor: false };
-    if (job.id === 'barista') return { obj, dest: { x: obj.x + 4.5, y: obj.y + 9.5 }, indoor: false };
-    const spot = this.randomSpotNear(obj, 6);
+    if (job.style === 'stand') return { obj, dest: this.entryPoint(obj), indoor: false };
+    const spot = this.randomSpotNear(obj, 7);
     return spot ? { obj, dest: spot, indoor: false } : null;
   }
 
@@ -828,6 +877,13 @@ export class World {
       const funU = urg(n.fun);
       for (const o of this.objectsOfKind('bench')) add((urg(stamPct) * 0.6 + funU * 0.2) * near(this.entryPoint(o)), { kind: 'rest', objId: o.id, dest: this.entryPoint(o), phase: 'go', label: '坐在長椅上休息' });
       for (const o of this.objectsOfKind('fountain', 'picnic')) add(funU * 0.7 * near(this.entryPoint(o)), { kind: 'fun', objId: o.id, dest: this.entryPoint(o), phase: 'go', label: `去${o.def.label}玩` });
+      for (const o of this.objectsOfKind('campfire')) {
+        // 傍晚大家喜歡圍著營火
+        const evening = hour >= 17 && hour < 22 ? 0.45 : 0.05;
+        const side = this.rng.chance(0.5) ? -1 : 1;
+        const spot = { x: o.x + 0.5 + side * this.rng.range(1.1, 1.8), y: o.y + 1.6 + this.rng.range(-0.3, 0.8) };
+        add((funU * 0.5 + urg(n.social) * 0.3 + evening) * (0.6 + n.pers.extro / 250) * near(spot), { kind: 'fun', objId: o.id, dest: spot, phase: 'go', label: '去營火旁取暖' });
+      }
       for (const o of this.map.objects.filter((x) => x.key === 'angel')) add(funU * 0.3 * near(this.entryPoint(o)), { kind: 'fun', objId: o.id, dest: this.entryPoint(o), phase: 'go', label: '看天使像' });
       for (const o of this.objectsOfKind('altar')) add((has(n, 'magicFan') ? 0.35 : 0.02 * (n.pers.curious / 50)) * (0.5 + funU), { kind: 'altar', objId: o.id, dest: this.entryPoint(o), phase: 'go', label: '去祭壇感受魔力' });
 
@@ -875,6 +931,24 @@ export class World {
     return !k || k === 'wander' || k === 'idle' || k === 'fun' || k === 'rest';
   }
 
+  /** 地圖改版後：大家搬進新家、重新分配工作 */
+  relocate() {
+    const homes = this.objectsOfKind('home');
+    this.npcs.forEach((n, i) => {
+      n.homeId = homes[i % homes.length].id;
+      n.task = undefined;
+      n.indoors = undefined;
+      n.state = 'normal';
+      n.flight = undefined;
+      n.anim = 'idle';
+      const p = this.entryPoint(homes[i % homes.length]);
+      const w = nearestWalkable(this.map, p.x + this.rng.range(-1, 1), p.y + this.rng.range(0, 1));
+      n.x = (w?.x ?? p.x) + 0.5; n.y = (w?.y ?? p.y) + 0.5;
+    });
+    this.assignJobs(this.npcs);
+    this.addLog('world', [], '一陣魔法的光芒閃過，小鎮變成了森林裡的小村莊。大家搬進了新的小木屋。');
+  }
+
   // ---------- 存檔 ----------
   serialize(): string {
     return JSON.stringify({
@@ -883,6 +957,7 @@ export class World {
       rng: this.rng.state,
       npcs: this.npcs,
       relations: [...this.relations.entries()],
+      mapVersion: MAP_VERSION,
       log: this.log.slice(-300),
       scrolls: this.scrolls,
       nextNpcId: this.nextNpcId,
@@ -901,6 +976,7 @@ export class World {
     w.log = d.log;
     w.scrolls = d.scrolls;
     w.nextNpcId = d.nextNpcId;
+    if (d.mapVersion !== MAP_VERSION) w.relocate();
     for (const n of w.npcs) {
       if (n.bubble) n.bubble = undefined;
       // 進行中的雙人互動不存，避免對不起來

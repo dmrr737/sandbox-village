@@ -136,6 +136,262 @@
    "w": 64,
    "h": 64
   },
+  "campfire": {
+   "file": "obj/campfire.png",
+   "w": 16,
+   "h": 32,
+   "frames": 6
+  },
+  "garden_fountain": {
+   "file": "obj/garden_fountain.png",
+   "w": 32,
+   "h": 48,
+   "frames": 6
+  },
+  "kiosk_mushroom": {
+   "file": "obj/kiosk_mushroom.png",
+   "w": 96,
+   "h": 112
+  },
+  "stump": {
+   "file": "obj/stump.png",
+   "w": 32,
+   "h": 16
+  },
+  "fishing_spot": {
+   "file": "obj/fishing_spot.png",
+   "w": 32,
+   "h": 64
+  },
+  "lantern": {
+   "file": "obj/lantern.png",
+   "w": 16,
+   "h": 16
+  },
+  "bush_20": {
+   "file": "obj/bush_20.png",
+   "w": 32,
+   "h": 32
+  },
+  "bush_21": {
+   "file": "obj/bush_21.png",
+   "w": 32,
+   "h": 32
+  },
+  "bush_22": {
+   "file": "obj/bush_22.png",
+   "w": 48,
+   "h": 32
+  },
+  "bush_23": {
+   "file": "obj/bush_23.png",
+   "w": 48,
+   "h": 32
+  },
+  "mushrooms_1": {
+   "file": "obj/mushrooms_1.png",
+   "w": 16,
+   "h": 16
+  },
+  "mushrooms_2": {
+   "file": "obj/mushrooms_2.png",
+   "w": 16,
+   "h": 16
+  },
+  "mushrooms_3": {
+   "file": "obj/mushrooms_3.png",
+   "w": 16,
+   "h": 16
+  },
+  "mushrooms_4": {
+   "file": "obj/mushrooms_4.png",
+   "w": 16,
+   "h": 16
+  },
+  "mushrooms_5": {
+   "file": "obj/mushrooms_5.png",
+   "w": 16,
+   "h": 16
+  },
+  "mushrooms_6": {
+   "file": "obj/mushrooms_6.png",
+   "w": 16,
+   "h": 16
+  },
+  "sv_tree_0": {
+   "file": "obj/sv_tree_0.png",
+   "w": 32,
+   "h": 38
+  },
+  "sv_tree_1": {
+   "file": "obj/sv_tree_1.png",
+   "w": 32,
+   "h": 38
+  },
+  "sv_tree_2": {
+   "file": "obj/sv_tree_2.png",
+   "w": 32,
+   "h": 38
+  },
+  "sv_tree_3": {
+   "file": "obj/sv_tree_3.png",
+   "w": 32,
+   "h": 38
+  },
+  "sv_tree_4": {
+   "file": "obj/sv_tree_4.png",
+   "w": 26,
+   "h": 28
+  },
+  "sv_flower_red": {
+   "file": "obj/sv_flower_red.png",
+   "w": 14,
+   "h": 13
+  },
+  "sv_flower_blue": {
+   "file": "obj/sv_flower_blue.png",
+   "w": 14,
+   "h": 13
+  },
+  "sv_flower_yellow": {
+   "file": "obj/sv_flower_yellow.png",
+   "w": 14,
+   "h": 13
+  },
+  "sv_flower_white": {
+   "file": "obj/sv_flower_white.png",
+   "w": 14,
+   "h": 13
+  },
+  "sv_flower_sky": {
+   "file": "obj/sv_flower_sky.png",
+   "w": 14,
+   "h": 13
+  },
+  "sv_bush": {
+   "file": "obj/sv_bush.png",
+   "w": 14,
+   "h": 14
+  },
+  "sv_fence": {
+   "file": "obj/sv_fence.png",
+   "w": 24,
+   "h": 15
+  },
+  "sv_sign": {
+   "file": "obj/sv_sign.png",
+   "w": 14,
+   "h": 15
+  },
+  "sv_signpost": {
+   "file": "obj/sv_signpost.png",
+   "w": 14,
+   "h": 29
+  },
+  "sv_arrow": {
+   "file": "obj/sv_arrow.png",
+   "w": 16,
+   "h": 15
+  },
+  "sv_mailbox": {
+   "file": "obj/sv_mailbox.png",
+   "w": 14,
+   "h": 16
+  },
+  "sv_flowerbox_blue": {
+   "file": "obj/sv_flowerbox_blue.png",
+   "w": 27,
+   "h": 16
+  },
+  "sv_flowerbox_yellow": {
+   "file": "obj/sv_flowerbox_yellow.png",
+   "w": 27,
+   "h": 16
+  },
+  "sv_rock_1": {
+   "file": "obj/sv_rock_1.png",
+   "w": 24,
+   "h": 19
+  },
+  "sv_rock_2": {
+   "file": "obj/sv_rock_2.png",
+   "w": 21,
+   "h": 18
+  },
+  "sv_rock_big": {
+   "file": "obj/sv_rock_big.png",
+   "w": 28,
+   "h": 23
+  },
+  "sv_log": {
+   "file": "obj/sv_log.png",
+   "w": 7,
+   "h": 16
+  },
+  "sv_logs": {
+   "file": "obj/sv_logs.png",
+   "w": 14,
+   "h": 9
+  },
+  "sv_mushroom": {
+   "file": "obj/sv_mushroom.png",
+   "w": 9,
+   "h": 10
+  },
+  "sv_house_red": {
+   "file": "obj/sv_house_red.png",
+   "w": 56,
+   "h": 59,
+   "door": 1.31
+  },
+  "sv_house_red_small": {
+   "file": "obj/sv_house_red_small.png",
+   "w": 38,
+   "h": 60,
+   "door": 1.38
+  },
+  "sv_house_green": {
+   "file": "obj/sv_house_green.png",
+   "w": 56,
+   "h": 59,
+   "door": 1.31
+  },
+  "sv_house_green_small": {
+   "file": "obj/sv_house_green_small.png",
+   "w": 38,
+   "h": 60,
+   "door": 1.38
+  },
+  "sv_house_blue": {
+   "file": "obj/sv_house_blue.png",
+   "w": 56,
+   "h": 59,
+   "door": 1.31
+  },
+  "sv_house_blue_small": {
+   "file": "obj/sv_house_blue_small.png",
+   "w": 38,
+   "h": 60,
+   "door": 1.38
+  },
+  "sv_house_red_wide": {
+   "file": "obj/sv_house_red_wide.png",
+   "w": 67,
+   "h": 54,
+   "door": 2.06
+  },
+  "sv_house_green_wide": {
+   "file": "obj/sv_house_green_wide.png",
+   "w": 67,
+   "h": 54,
+   "door": 2.06
+  },
+  "sv_house_blue_wide": {
+   "file": "obj/sv_house_blue_wide.png",
+   "w": 67,
+   "h": 54,
+   "door": 2.06
+  },
   "altar": {
    "file": "obj/altar.png",
    "w": 48,

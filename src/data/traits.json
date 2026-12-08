@@ -17,10 +17,12 @@
     { "id": "optimist", "name": "樂天", "desc": "壞事件對心情的影響減半", "excludes": ["irritable"] }
   ],
   "jobs": [
-    { "id": "clerk", "name": "雜貨店員", "place": "market", "style": "indoor" },
-    { "id": "gardener", "name": "園丁", "place": "fountain", "style": "outdoor" },
-    { "id": "caretaker", "name": "教堂管理員", "place": "chapel", "style": "indoor" },
-    { "id": "vendor", "name": "檸檬水小販", "place": "lemonade", "style": "outdoor" },
-    { "id": "barista", "name": "咖啡師", "place": "kiosk", "style": "outdoor" }
+    { "id": "clerk", "name": "雜貨店員", "place": "market", "style": "indoor", "slots": 1 },
+    { "id": "barista", "name": "咖啡師", "place": "kiosk", "style": "indoor", "slots": 1 },
+    { "id": "vendor", "name": "檸檬水小販", "place": "eatery", "style": "stand", "slots": 1 },
+    { "id": "gardener", "name": "園丁", "place": "fountain", "style": "roam", "slots": 2 },
+    { "id": "caretaker", "name": "教堂管理員", "place": "chapel", "style": "indoor", "slots": 1 },
+    { "id": "lumberjack", "name": "樵夫", "place": "tree", "style": "roam", "slots": 2 },
+    { "id": "fisher", "name": "漁夫", "place": "fishing", "style": "stand", "slots": 1 }
   ]
 }
