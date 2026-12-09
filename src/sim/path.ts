@@ -1,9 +1,11 @@
-import { MapData, isWalkable } from './map';
+/** 尋路只需要地圖大小和可走格 */
+export interface WalkGrid { w: number; h: number; walk: Uint8Array }
+const isWalkable = (m: WalkGrid, x: number, y: number) => x >= 0 && y >= 0 && x < m.w && y < m.h && m.walk[y * m.w + x] === 1;
 
 export interface Pt { x: number; y: number }
 
 /** A* 尋路（8 方向，不切牆角）。回傳格中心座標的路徑，不含起點。 */
-export function findPath(map: MapData, sx: number, sy: number, gx: number, gy: number, maxNodes = 6000): Pt[] | null {
+export function findPath(map: WalkGrid, sx: number, sy: number, gx: number, gy: number, maxNodes = 6000): Pt[] | null {
   const W = map.w;
   sx = Math.floor(sx); sy = Math.floor(sy); gx = Math.floor(gx); gy = Math.floor(gy);
   if (!isWalkable(map, gx, gy)) {
@@ -52,7 +54,7 @@ export function findPath(map: MapData, sx: number, sy: number, gx: number, gy: n
   return path.reverse();
 }
 
-export function nearestWalkable(map: MapData, x: number, y: number): Pt | null {
+export function nearestWalkable(map: WalkGrid, x: number, y: number): Pt | null {
   x = Math.floor(x); y = Math.floor(y);
   for (let r = 0; r < 12; r++)
     for (let dy = -r; dy <= r; dy++)

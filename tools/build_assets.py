@@ -187,6 +187,27 @@ for key, (x, y, w, h) in SV.items():
         info['door'] = round(float((xs.min() + xs.max() + 1) / 2) / 16, 2)
     manifest['objects'][key] = info
 
+# ---------- 學校 ----------
+RB = '1_Interiors/16x16/Room_Builder_subfiles/'
+floors = load(inte, RB + 'Room_Builder_Floors_16x16.png')
+walls = load(inte, RB + 'Room_Builder_Walls_16x16.png')
+manifest['tiles']['floor_wood'] = save(floors.crop((0, 192, 48, 224)), 'tiles/floor_wood.png')
+manifest['tiles']['floor_corridor'] = save(floors.crop((192, 544, 240, 576)), 'tiles/floor_corridor.png')
+manifest['tiles']['wall'] = save(walls.crop((16, 96, 32, 128)), 'tiles/wall.png')
+CL = '1_Interiors/16x16/Theme_Sorter_Singles/5_Classroom_and_Library_Singles/Classroom_and_Library_Singles_{}.png'
+for key, num in {'c_desk': 6, 'c_teacher_desk': 49, 'c_locker': 40, 'c_board': 36, 'c_lunch': 25, 'c_shelf': 47,
+                 'c_map': 31, 'c_cork': 33, 'c_globe': 34, 'c_chart': 32}.items():
+    im = load(inte, CL.format(num))
+    manifest['objects'][key] = {'file': save(im, f'obj/{key}.png'), 'w': im.width, 'h': im.height}
+SC = '13_School_Singles_16x16/ME_Singles_School_16x16_'
+for key, rel in {'s_court': 'Basketball_Court_5', 's_soccer': 'Soccer_Court_1', 's_slide': 'School_Yard_Toy_12',
+                 's_play': 'School_Yard_Toy_15', 's_swing': 'School_Yard_Toy_7', 's_arch': 'School_Yard_Toy_2',
+                 's_flag': 'Flag_1', 's_bench': 'Bench_1', 's_tower': 'Clock_Tower_1', 's_railing': 'School_Railing_1',
+                 's_stands': 'Stands_1', 's_ball_b': 'Basketball_Ball_1', 's_ball_s': 'Soccer_Ball_1'}.items():
+    cand = [n for n in ext_names if n.startswith(TS + SC) and n.endswith(rel + '.png')]
+    im = load(ext, cand[0] if cand else (_ for _ in ()).throw(KeyError(rel)))
+    manifest['objects'][key] = {'file': save(im, f'obj/{key}.png'), 'w': im.width, 'h': im.height}
+
 alt = load(inte, '3_Animated_objects/16x16/spritesheets/animated_blood_altar.png')
 manifest['objects']['altar'] = {'file': save(alt, 'obj/altar.png'), 'w': 48, 'h': 64, 'frames': alt.width // 48}
 

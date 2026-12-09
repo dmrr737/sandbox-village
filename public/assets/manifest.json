@@ -3,7 +3,10 @@
   "dirt": "tiles/dirt.png",
   "water": "tiles/water.png",
   "grass": "tiles/grass.png",
-  "grassVariants": 9
+  "grassVariants": 9,
+  "floor_wood": "tiles/floor_wood.png",
+  "floor_corridor": "tiles/floor_corridor.png",
+  "wall": "tiles/wall.png"
  },
  "objects": {
   "villa_1": {
@@ -391,6 +394,121 @@
    "w": 67,
    "h": 54,
    "door": 2.06
+  },
+  "c_desk": {
+   "file": "obj/c_desk.png",
+   "w": 16,
+   "h": 32
+  },
+  "c_teacher_desk": {
+   "file": "obj/c_teacher_desk.png",
+   "w": 32,
+   "h": 48
+  },
+  "c_locker": {
+   "file": "obj/c_locker.png",
+   "w": 16,
+   "h": 32
+  },
+  "c_board": {
+   "file": "obj/c_board.png",
+   "w": 32,
+   "h": 32
+  },
+  "c_lunch": {
+   "file": "obj/c_lunch.png",
+   "w": 32,
+   "h": 32
+  },
+  "c_shelf": {
+   "file": "obj/c_shelf.png",
+   "w": 32,
+   "h": 48
+  },
+  "c_map": {
+   "file": "obj/c_map.png",
+   "w": 32,
+   "h": 32
+  },
+  "c_cork": {
+   "file": "obj/c_cork.png",
+   "w": 32,
+   "h": 16
+  },
+  "c_globe": {
+   "file": "obj/c_globe.png",
+   "w": 16,
+   "h": 32
+  },
+  "c_chart": {
+   "file": "obj/c_chart.png",
+   "w": 32,
+   "h": 32
+  },
+  "s_court": {
+   "file": "obj/s_court.png",
+   "w": 224,
+   "h": 176
+  },
+  "s_soccer": {
+   "file": "obj/s_soccer.png",
+   "w": 192,
+   "h": 272
+  },
+  "s_slide": {
+   "file": "obj/s_slide.png",
+   "w": 80,
+   "h": 80
+  },
+  "s_play": {
+   "file": "obj/s_play.png",
+   "w": 112,
+   "h": 64
+  },
+  "s_swing": {
+   "file": "obj/s_swing.png",
+   "w": 32,
+   "h": 32
+  },
+  "s_arch": {
+   "file": "obj/s_arch.png",
+   "w": 48,
+   "h": 64
+  },
+  "s_flag": {
+   "file": "obj/s_flag.png",
+   "w": 48,
+   "h": 144
+  },
+  "s_bench": {
+   "file": "obj/s_bench.png",
+   "w": 32,
+   "h": 16
+  },
+  "s_tower": {
+   "file": "obj/s_tower.png",
+   "w": 128,
+   "h": 240
+  },
+  "s_railing": {
+   "file": "obj/s_railing.png",
+   "w": 192,
+   "h": 16
+  },
+  "s_stands": {
+   "file": "obj/s_stands.png",
+   "w": 64,
+   "h": 48
+  },
+  "s_ball_b": {
+   "file": "obj/s_ball_b.png",
+   "w": 16,
+   "h": 16
+  },
+  "s_ball_s": {
+   "file": "obj/s_ball_s.png",
+   "w": 16,
+   "h": 16
   },
   "altar": {
    "file": "obj/altar.png",

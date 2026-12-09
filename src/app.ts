@@ -1,18 +1,18 @@
-import { World, CharParts } from './sim/world';
+import { School } from './school/world';
 
 /** 畫面層和介面層共用的狀態 */
 export interface Manifest {
-  tiles: { dirt: string; water: string; grass: string; grassVariants: number };
+  tiles: Record<string, string>;
   objects: Record<string, { file: string; w: number; h: number; frames?: number }>;
   char: Record<'body' | 'eyes' | 'outfit' | 'hair' | 'acc', string[]>;
 }
 
-export const SAVE_KEY = 'sandbox-village-save-v1';
+export const SAVE_KEY = 'sandbox-school-save-v1';
 
 class App {
-  world!: World;
+  world!: School;
   manifest!: Manifest;
-  selected: number | null = null;
+  selected: string | null = null;
   follow = false;
   speed = 1;
   paused = false;
@@ -26,23 +26,19 @@ class App {
     this.listeners[ev]?.forEach((f) => f(arg));
   }
 
-  select(id: number | null) {
+  select(id: string | null) {
     this.selected = id;
     if (id === null) this.follow = false;
     this.emit('select', id);
   }
 
-  parts(): CharParts {
-    return this.manifest.char;
-  }
-
   newWorld() {
-    const w = new World(Date.now() >>> 0);
-    w.populate(this.parts(), 10);
+    const w = new School(Date.now() >>> 0);
+    w.populate(this.manifest.char);
     this.setWorld(w);
   }
 
-  setWorld(w: World) {
+  setWorld(w: School) {
     this.world = w;
     this.selected = null;
     this.follow = false;
@@ -62,7 +58,7 @@ class App {
     try {
       const s = localStorage.getItem(SAVE_KEY);
       if (!s) return false;
-      this.setWorld(World.deserialize(s));
+      this.setWorld(School.deserialize(s));
       return true;
     } catch (e) {
       console.warn('讀檔失敗', e);
