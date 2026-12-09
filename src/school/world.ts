@@ -1223,6 +1223,7 @@ export class School {
     if (d.v !== SAVE_VERSION) throw new Error('存檔版本不相容');
     const w = new School(1);
     w.day = d.day; w.rng.state = d.rng; w.log = d.log; w.clock = d.clock ?? 0;
+    for (const e of w.log) e.text = e.text.replace('（又是他）', '');
     w.kids = d.kids;
     for (const k of w.kids) { k.nextCheck = 0; k.cryUntil = undefined; k.cmd = undefined; k.downUntil = undefined; }
     w.teacher = { id: 'T', x: w.map.teacherDesk.x, y: w.map.teacherDesk.y, dir: 3, anim: 'idle', present: true, state: 'normal', look: d.teacherLook };
