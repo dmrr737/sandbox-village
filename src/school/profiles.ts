@@ -53,7 +53,7 @@ export const PROFILES: Record<string, Profile> = {
   '13': { cls: {}, brk: { read: 1, chess: 1 }, stick: '11', partners: ['11', '14'], hammerOn: ['01', '09'], obey: 0.98 },
   '14': { cls: { fidget: 0.06 }, brk: { slime: 1, chat: 0.6, care: 0.25 }, partners: ['19', '11', '13', '18', '15'], obey: 0.85 },
   '15': { cls: { spaceOut: 0.18 }, brk: { snack: 0.8, quiet: 0.5, chat: 0.4 }, partners: ['01', '14', '16', '18', '19'], obey: 0.6 },
-  '16': { cls: { shout: 0.05, chat: { with: ['12', '02'], p: 0.05 } }, brk: { sport: 1.8, chat: 0.6, teacher: 0.3, care: 0.2 }, swears: true, teacherFriend: true, partners: ['01', '02', '03', '06', '09', '12', '17'], obey: 0.65 },
+  '16': { cls: { shout: 0.05, chat: { with: ['12', '02'], p: 0.05 } }, brk: { sport: 1.8, chat: 0.6, teacher: 0.35, care: 0.2 }, swears: true, teacherFriend: true, partners: ['01', '02', '03', '06', '09', '12', '17'], obey: 0.65 },
   '17': { cls: {}, brk: { chat: 0.6, sport: 1.6 }, stick: '12', elephantOn: ['01'], partners: ['12', '01', '02', '03', '06', '16'], obey: 0.75 },
   '18': { cls: { spaceOut: 0.08 }, brk: { quiet: 1.2 }, weak: true, partners: ['19', '14'], obey: 0.95 },
   '19': { cls: { fidget: 0.1 }, brk: { slime: 0.9, care: 0.6, chat: 0.5 }, partners: ['14', '18', '15'], obey: 0.85 },

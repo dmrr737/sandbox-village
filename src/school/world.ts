@@ -302,6 +302,9 @@ export class School {
       case 'break':
         for (const k of this.kids) if (k.present && k.task?.kind !== 'cry') this.freeKid(k);
         if (seg.real >= 300) this.switchTime(seg);
+        // 16 號看到社會、自然老師還在教室，就會跑去找他們聊天
+        if (this.staff.some((x) => x.present && x.task?.kind === 'linger'))
+          for (const k of this.kids) if (k.present && k.state === 'normal' && this.prof(k.no).teacherFriend && this.rng.chance(0.75)) this.startAct(k, 'teacher');
         this.teacherTo(this.map.teacherDesk, '休息');
         break;
       case 'lunch':
@@ -324,7 +327,15 @@ export class School {
 
   private leaveSegment(seg: Segment) {
     // 科任老師下課離開
-    for (const s of this.staff) if (s.present) this.setTask(s, { kind: 'leaveRoom', label: '回辦公室', dest: { x: 39.5, y: 19.5 }, phase: 'go', until: Infinity });
+    for (const s of this.staff) {
+      if (!s.present) continue;
+      const leave = () => this.setTask(s, { kind: 'leaveRoom', label: '回辦公室', dest: { x: 39.5, y: 19.5 }, phase: 'go', until: Infinity });
+      // 社會、自然老師下課會在教室多待一下（16 號常去找他們聊天）
+      if ((s.id === 'T:社會' || s.id === 'T:自然') && this.inClassroom(s)) {
+        s.task = { kind: 'linger', label: '下課留在教室', phase: 'do', until: Infinity };
+        this.later.push({ at: this.clock + this.rng.range(50, 80), fn: () => { if (s.present && s.task?.kind === 'linger') leave(); } });
+      } else leave();
+    }
     if (seg.type === 'class' && seg.subject && (GRADED as readonly string[]).includes(seg.subject)) {
       // 這節課的平均專注度累積到該科
       for (const k of this.kids) {
@@ -525,8 +536,9 @@ export class School {
     const t = k.task;
     if (!t) return;
     if (t.phase === 'go') {
-      if (t.target === 'T') {
-        const tt = this.teacher;
+      if (t.target?.startsWith('T')) {
+        const tt = this.agent(t.target);
+        if (!tt?.present) { k.task = undefined; return; }
         if (this.dist(k, tt) < 1.4) { t.phase = 'do'; t.until = this.clock + this.rng.range(10, 20); t.next = this.clock; return; }
         if (!t.path?.length || (t.next ?? 0) < this.clock) { t.next = this.clock + 1.5; t.path = findPath(this.map, k.x, k.y, tt.x, tt.y) ?? []; }
         this.moveAlong(k, dt, this.speedOf(k));
@@ -964,8 +976,11 @@ export class School {
       case 'snack': return this.seatAct(k, 'snack', '吃零食', r.range(30, 60));
       case 'nap': return this.seatAct(k, 'deskNap', '趴在桌上睡覺', r.range(40, 80), 'deskSleep');
       case 'teacher': {
-        if (!this.inClassroom(this.teacher)) return this.startAct(k, 'chat');
-        this.setTask(k, { kind: 'teacherChat', label: '找老師聊天', target: 'T', phase: 'go', until: this.clock + 40 });
+        // 比較喜歡找社會老師、自然老師；導師偶爾才去找
+        const fav = this.staff.find((x) => (x.id === 'T:社會' || x.id === 'T:自然') && x.present && x.task?.kind === 'linger');
+        const target = fav ?? (this.inClassroom(this.teacher) && r.chance(0.06) ? this.teacher : undefined);
+        if (!target) return this.startAct(k, 'chat');
+        this.setTask(k, { kind: 'teacherChat', label: `找${this.teacherName(target)}聊天`, target: target.id, phase: 'go', until: this.clock + 40 });
         return;
       }
       default: return this.seatAct(k, 'quiet', '安靜地坐著', r.range(30, 70));
@@ -1105,7 +1120,8 @@ export class School {
         if (o && o.task?.target !== k.no) { k.task = undefined; return; }
         break;
       case 'teacherChat': {
-        const tt = this.teacher;
+        const tt = this.agent(t.target) ?? this.teacher;
+        if (!tt.present) { k.task = undefined; return; }
         k.dir = this.faceDir(k, tt);
         if (talk) { t.next = this.clock + 5; this.say(k, 'teacher', tt); this.later.push({ at: this.clock + 2, fn: () => this.say(tt, 'teacherReply', k) }); }
         break;
