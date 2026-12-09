@@ -395,6 +395,11 @@
    "h": 54,
    "door": 2.06
   },
+  "c_chair": {
+   "file": "obj/c_chair.png",
+   "w": 16,
+   "h": 11
+  },
   "c_desk": {
    "file": "obj/c_desk.png",
    "w": 16,

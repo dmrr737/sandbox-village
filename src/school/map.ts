@@ -119,8 +119,9 @@ export function buildSchool(): SchoolMap {
   const seats: Record<string, Pt> = {};
   SEAT_CHART.forEach((row, r) => row.forEach((no, c) => {
     const x = 3 + c * 2, y = 4 + r * 3;
+    if (!no) return; // 中間的空位不擺桌子
     add('desk', x, y);
-    if (no) seats[no] = { x: x + 0.5, y: y + 2.55 };
+    seats[no] = { x: x + 0.5, y: y + 2.55 };
   }));
 
   // 走廊欄杆，留 24~27 當樓梯口

@@ -7,12 +7,26 @@ const T = 16;
 const LAYERS = ['body', 'eyes', 'outfit', 'hair', 'acc'] as const;
 const partKey = (file: string) => 'part:' + file;
 const TEXT_SCALE = 0.2;
+const BUBBLE_SCALE = 0.17;
+/** 坐下時人物往下移、椅背擋住下半身 */
+const SIT_DY = 6;
+const CHAIR_DY = 6;
+
+interface Bubble {
+  box: Phaser.GameObjects.Container;
+  g: Phaser.GameObjects.Graphics;
+  who: Phaser.GameObjects.Text;
+  body: Phaser.GameObjects.Text;
+  text: string;
+  w: number;
+  h: number;
+}
 
 interface View {
   sprite: Phaser.GameObjects.Sprite;
   shadow: Phaser.GameObjects.Ellipse;
   name: Phaser.GameObjects.Text;
-  bubble: Phaser.GameObjects.Text;
+  bubble: Bubble;
   zzz: Phaser.GameObjects.Text;
   texKey: string;
   lookSig: string;
@@ -52,7 +66,7 @@ export class GameScene extends Phaser.Scene {
   preload() {
     const m = app.manifest;
     for (const k of ['grass', 'dirt', 'floor_wood', 'floor_corridor', 'wall']) this.load.image('tile:' + k, 'assets/' + m.tiles[k]);
-    const used = new Set(Object.values(PROPS).map((p) => p.sprite));
+    const used = new Set([...Object.values(PROPS).map((p) => p.sprite), 'c_chair']);
     for (const [key, o] of Object.entries(m.objects)) if (used.has(key)) this.load.image('obj:' + key, 'assets/' + o.file);
   }
 
@@ -73,7 +87,7 @@ export class GameScene extends Phaser.Scene {
   private buildWorld() {
     const w = app.world;
     this.worldRef = w;
-    this.views.forEach((v) => { v.sprite.destroy(); v.shadow.destroy(); v.name.destroy(); v.bubble.destroy(); v.zzz.destroy(); });
+    this.views.forEach((v) => { v.sprite.destroy(); v.shadow.destroy(); v.name.destroy(); v.bubble.box.destroy(); v.zzz.destroy(); });
     this.views.clear();
     this.propSprites.forEach((o) => o.destroy());
     this.propSprites = [];
@@ -84,6 +98,11 @@ export class GameScene extends Phaser.Scene {
       const bottom = b ? b[1] + b[3] : p.def.h;
       img.setDepth(p.def.flat ? -5 : (p.y + bottom) * T - 0.5);
       this.propSprites.push(img);
+    }
+    // 每個座位擺一張椅子（椅背朝鏡頭），畫在學生前面
+    for (const seat of Object.values(w.map.seats)) {
+      const chair = this.add.image(seat.x * T, seat.y * T + CHAIR_DY, 'obj:c_chair').setOrigin(0.5, 1).setDepth(seat.y * T + 3);
+      this.propSprites.push(chair);
     }
     const cam = this.cameras.main;
     cam.setBounds(0, 0, w.map.w * T, w.map.h * T);
@@ -188,17 +207,84 @@ export class GameScene extends Phaser.Scene {
         sprite: this.add.sprite(0, 0, '__DEFAULT').setOrigin(0.5, 0.97).setVisible(false),
         shadow: this.add.ellipse(0, 0, 10, 4, 0x000000, 0.25),
         name: this.add.text(0, 0, '', style).setOrigin(0.5, 1).setScale(TEXT_SCALE),
-        bubble: this.add.text(0, 0, '', { ...style, color: '#222', backgroundColor: '#fffbea', strokeThickness: 0, padding: { x: 10, y: 6 }, wordWrap: { width: 560, useAdvancedWrap: true } }).setOrigin(0.5, 1).setScale(TEXT_SCALE),
+        bubble: this.makeBubble(),
         zzz: this.add.text(0, 0, 'z z', { ...style, fontSize: '28px', color: '#cfe3ff' }).setOrigin(0, 1).setScale(TEXT_SCALE),
         texKey: '', lookSig: sig, animKey: '',
       };
-      for (const t of [v.name, v.bubble, v.zzz]) t.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      for (const t of [v.name, v.zzz]) t.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
       this.views.set(a.id, v);
     }
     v.lookSig = sig;
     const view = v;
     this.ensureTexture(a, (key) => { view.texKey = key; view.animKey = ''; view.sprite.setVisible(true); });
     return undefined;
+  }
+
+  private makeBubble(): Bubble {
+    const font = '"Noto Sans TC", "Microsoft JhengHei", sans-serif';
+    const g = this.add.graphics();
+    const who = this.add.text(0, 0, '', { fontFamily: font, fontSize: '26px', fontStyle: 'bold', color: '#c2410c' }).setScale(BUBBLE_SCALE);
+    const body = this.add.text(0, 0, '', { fontFamily: font, fontSize: '32px', color: '#2a2433', wordWrap: { width: 520, useAdvancedWrap: true }, lineSpacing: 4 }).setScale(BUBBLE_SCALE);
+    for (const t of [who, body]) t.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    const box = this.add.container(0, 0, [g, who, body]).setVisible(false);
+    return { box, g, who, body, text: '', w: 0, h: 0 };
+  }
+
+  private setBubble(b: Bubble, who: string, text: string, teacher: boolean) {
+    const key = who + '|' + text;
+    if (b.text === key) return;
+    b.text = key;
+    const pad = 3;
+    b.who.setText(who).setColor(teacher ? '#b91c1c' : '#c2410c').setPosition(pad, pad - 0.5);
+    b.body.setText(text).setPosition(pad, pad + b.who.displayHeight - 0.5);
+    b.w = Math.max(b.who.displayWidth, b.body.displayWidth) + pad * 2;
+    b.h = b.who.displayHeight + b.body.displayHeight + pad * 2 - 1;
+  }
+
+  /** 把對話框畫在 (x, y) 左上角，尾巴指向 (ax, ay) */
+  private drawBubble(b: Bubble, x: number, y: number, ax: number, ay: number) {
+    const g = b.g;
+    g.clear();
+    const lx = ax - x, ly = ay - y;
+    const tx = Phaser.Math.Clamp(lx, 4, b.w - 4);
+    // 陰影
+    g.fillStyle(0x000000, 0.18);
+    g.fillRoundedRect(0.8, 1.2, b.w, b.h, 3);
+    // 尾巴
+    g.fillStyle(0xfffdf5, 1);
+    g.lineStyle(0.7, 0x3b3550, 1);
+    g.beginPath();
+    g.moveTo(tx - 2.2, b.h - 0.5);
+    g.lineTo(lx, ly);
+    g.lineTo(tx + 2.2, b.h - 0.5);
+    g.closePath();
+    g.fillPath();
+    g.strokePath();
+    // 本體
+    g.fillRoundedRect(0, 0, b.w, b.h, 3);
+    g.strokeRoundedRect(0, 0, b.w, b.h, 3);
+    // 蓋掉尾巴和框的接縫
+    g.fillStyle(0xfffdf5, 1);
+    g.fillRect(tx - 1.6, b.h - 1.2, 3.2, 1.5);
+    b.box.setPosition(x, y);
+  }
+
+  /** 對話框避免重疊：由下往上排，撞到就往上推 */
+  private layoutBubbles(items: { b: Bubble; ax: number; ay: number; depth: number }[]) {
+    items.sort((p, q) => q.ay - p.ay);
+    const placed: { x: number; y: number; w: number; h: number }[] = [];
+    for (const it of items) {
+      let x = it.ax - it.b.w / 2;
+      let y = it.ay - it.b.h - 4;
+      for (let guard = 0; guard < 12; guard++) {
+        const hit = placed.find((r) => x < r.x + r.w + 1 && x + it.b.w + 1 > r.x && y < r.y + r.h + 1 && y + it.b.h + 1 > r.y);
+        if (!hit) break;
+        y = hit.y - it.b.h - 1.5;
+      }
+      placed.push({ x, y, w: it.b.w, h: it.b.h });
+      this.drawBubble(it.b, x, y, it.ax, it.ay);
+      it.b.box.setVisible(true).setDepth(3e6 + it.depth);
+    }
   }
 
   update(_time: number, deltaMs: number) {
@@ -211,8 +297,10 @@ export class GameScene extends Phaser.Scene {
       const wp = this.cameras.main.getWorldPoint(p.x, p.y);
       w.moveHeld(this.grabbed, wp.x / T, wp.y / T + 1.1);
     }
-    for (const k of w.kids) this.drawAgent(k, k.name ?? k.no + '號');
-    this.drawAgent(w.teacher, '導師');
+    const bubbles: { b: Bubble; ax: number; ay: number; depth: number }[] = [];
+    for (const k of w.kids) this.drawAgent(k, k.name ?? k.no + '號', bubbles);
+    this.drawAgent(w.teacher, '導師', bubbles);
+    this.layoutBubbles(bubbles);
     this.drawEffects(w);
     const sel = app.selected ? w.kid(app.selected) : undefined;
     if (sel && sel.present) {
@@ -227,28 +315,33 @@ export class GameScene extends Phaser.Scene {
     } else this.selRing.setVisible(false);
   }
 
-  private drawAgent(a: Agent, label: string) {
+  private drawAgent(a: Agent, label: string, bubbles: { b: Bubble; ax: number; ay: number; depth: number }[]) {
     const v = this.viewFor(a);
     if (!v) return;
     const show = a.present;
-    v.sprite.setVisible(show); v.shadow.setVisible(show); v.name.setVisible(show && app.showNames);
-    if (!show) { v.bubble.setVisible(false); v.zzz.setVisible(false); return; }
+    v.sprite.setVisible(show); v.shadow.setVisible(show); v.name.setVisible(show && app.showNames && !a.bubble);
+    if (!show) { v.bubble.box.setVisible(false); v.zzz.setVisible(false); return; }
     const z = a.state === 'held' ? 1.2 : a.flight?.z ?? 0;
     const x = a.x * T, y = a.y * T, lift = z * T;
     const [sx, sy] = bodyScale(a);
-    v.sprite.setPosition(x, y - lift).setScale(sx, sy);
+    const kid = a as Kid;
+    const seat = kid.no ? app.world.map.seats[kid.no] : undefined;
+    const sitting = !!seat && (a.anim === 'desk' || a.anim === 'deskSleep') && Math.abs(a.x - seat.x) < 0.3 && Math.abs(a.y - seat.y) < 0.3;
+    const sit = sitting ? SIT_DY : 0;
+    v.sprite.setPosition(x, y - lift + sit).setScale(sx, sy);
     v.sprite.setDepth(y + (a.state === 'held' || a.state === 'flying' ? 1e5 : 0));
     v.sprite.setAngle(a.state === 'down' ? 90 : 0);
     v.sprite.setTint((a as Kid).cryUntil ? 0xd8e4ff : 0xffffff);
+    v.shadow.setVisible(show && !sitting);
     v.shadow.setPosition(x, y - 1).setDepth(y - 2).setScale(Math.max(0.4, 1 - z * 0.15) * sx, 1);
     const ak = this.animFor(v, a);
     if (ak !== v.animKey) { v.sprite.play(ak); v.animKey = ak; }
-    const headY = y - lift - (a.state === 'down' ? 12 : 30 * sy);
+    const headY = y - lift + sit - (a.state === 'down' ? 12 : 30 * sy);
     v.name.setText(label).setPosition(x, headY).setDepth(2e6 + y);
     if (a.bubble) {
-      if (v.bubble.text !== a.bubble.text) v.bubble.setText(a.bubble.text);
-      v.bubble.setVisible(true).setPosition(x, headY - (app.showNames ? 7 : 2)).setDepth(3e6 + y);
-    } else v.bubble.setVisible(false);
+      this.setBubble(v.bubble, label, a.bubble.text, a.id === 'T');
+      bubbles.push({ b: v.bubble, ax: x, ay: headY - 1, depth: y });
+    } else v.bubble.box.setVisible(false);
     const sleeping = a.anim === 'deskSleep';
     v.zzz.setVisible(sleeping && !a.bubble);
     if (sleeping) v.zzz.setPosition(x + 3, headY + 3 + Math.sin(this.time.now / 400) * 1.5).setDepth(2e6 + y + 1);

@@ -1,6 +1,7 @@
 import { app } from '../app';
 import { School, Kid, LogEntry, GradeEntry } from '../school/world';
 import { GRADED, WEEKDAYS } from '../school/schedule';
+import { openLooks } from './looks';
 import './style.css';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
@@ -119,6 +120,7 @@ export function initUI() {
     if (t.closest('#p-close')) app.select(null);
     else if (t.closest('#p-follow')) { app.follow = !app.follow; renderPanel(true); }
     else if (t.closest('#p-rename')) startRename(k);
+    else if (t.closest('#p-looks')) openLooks(k);
     else if (t.closest('[data-cmd]')) {
       const kind = t.closest<HTMLElement>('[data-cmd]')!.dataset.cmd!;
       const ok = app.world.command(k.no, kind);
@@ -132,6 +134,7 @@ export function initUI() {
     if (li) { app.select(li.dataset.kid!); app.follow = true; }
   });
 
+  app.on('looks', () => renderPanel(true));
   app.on('select', () => { renderPanel(true); if (logOnlySelected) renderLog(); });
   app.on('world', () => { hookWorld(); renderLog(); renderPanel(true); });
   hookWorld();
@@ -259,7 +262,7 @@ function renderPanel(force: boolean) {
   panel.innerHTML = `
     <header>
       <div class="name"><b>${esc(nameOf(k))}</b>${k.name ? `<small>${k.no}號</small>` : ''}<button id="p-rename" title="命名">✏️</button></div>
-      <div class="actions"><button id="p-follow" class="${app.follow ? 'on' : ''}" title="鏡頭跟隨">🎥</button><button id="p-close" title="關閉">✕</button></div>
+      <div class="actions"><button id="p-looks" title="編輯樣貌">🎨</button><button id="p-follow" class="${app.follow ? 'on' : ''}" title="鏡頭跟隨">🎥</button><button id="p-close" title="關閉">✕</button></div>
     </header>
     <p class="sub">${k.sex === 'M' ? '男生' : '女生'}・六年丙班</p>
     <p class="doing">${moodFace(k.mood)} ${esc(doing(k))}</p>

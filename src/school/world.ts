@@ -105,6 +105,8 @@ export class School {
   private seg: Segment | null = null;
   private later: { at: number; fn: () => void }[] = [];
   private acc = 0;
+  /** 特殊事件冷卻（世界時鐘秒） */
+  private cooldown: Record<string, number> = {};
   onLog?: (e: LogEntry) => void;
   onNight?: () => void;
 
@@ -511,11 +513,10 @@ export class School {
       this.later.push({ at: this.clock + 20, fn: () => {
         if (!k.present) return;
         const t = this.teacher;
-        const cmp = this.data(k.no).homework;
         if (this.rng.chance(0.7)) {
           this.say(t, 'scoldHw', k);
           k.mood = clamp(k.mood - 6, 0, 100);
-          this.addLog('homework', [k.no], `${this.callName(k)} 沒有交作業${cmp < 0.5 ? '（又是他）' : ''}。`);
+          this.addLog('homework', [k.no], `${this.callName(k)} 沒有交作業。`);
         }
       } });
     }
@@ -723,7 +724,8 @@ export class School {
       this.later.push({ at: this.clock + 1, fn: () => { o.bubble = { text: '哈哈哈！', until: this.clock + 2 }; } });
     }
     // 17 看到 01 搗蛋會變成大象踩扁他
-    for (const o of this.kids) if (o !== k && o.present && this.prof(o.no).elephantOn?.includes(k.no) && (kind === 'shout' || kind === 'leaveSeat') && r.chance(0.12)) {
+    for (const o of this.kids) if (o !== k && o.present && this.prof(o.no).elephantOn?.includes(k.no) && (kind === 'shout' || kind === 'leaveSeat') && this.clock > (this.cooldown.elephant ?? 0) && r.chance(0.25)) {
+      this.cooldown.elephant = this.clock + 900;
       this.later.push({ at: this.clock + 1.2, fn: () => this.elephant(o, k) });
       return;
     }
@@ -945,7 +947,8 @@ export class School {
       this.say(k, 'tease', o);
       const op = this.prof(o.no);
       // 13 被 01、09 捉弄會拿出超巨大武器
-      if (op.hammerOn?.includes(k.no) && r.chance(0.6)) { this.later.push({ at: this.clock + 1.5, fn: () => this.hammer(o, k) }); return; }
+      if (op.hammerOn?.includes(k.no) && this.clock > (this.cooldown.hammer ?? 0) && r.chance(0.6)) {
+        this.cooldown.hammer = this.clock + 600; this.later.push({ at: this.clock + 1.5, fn: () => this.hammer(o, k) }); return; }
       const cries = op.cryFrom === 'any' || (Array.isArray(op.cryFrom) && op.cryFrom.includes(k.no));
       o.anger = clamp(o.anger + 20, 0, 100);
       o.mood = clamp(o.mood - 12, 0, 100);
@@ -1111,6 +1114,11 @@ export class School {
   }
 
   // ---------- 玩家 ----------
+  setLook(no: string, look: Look) {
+    const k = this.kid(no);
+    if (k) k.look = { ...look };
+  }
+
   rename(no: string, name: string) {
     const k = this.kid(no);
     name = name.trim().slice(0, 10);

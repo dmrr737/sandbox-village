@@ -195,9 +195,11 @@ manifest['tiles']['floor_wood'] = save(floors.crop((0, 192, 48, 224)), 'tiles/fl
 manifest['tiles']['floor_corridor'] = save(floors.crop((192, 544, 240, 576)), 'tiles/floor_corridor.png')
 manifest['tiles']['wall'] = save(walls.crop((16, 96, 32, 128)), 'tiles/wall.png')
 CL = '1_Interiors/16x16/Theme_Sorter_Singles/5_Classroom_and_Library_Singles/Classroom_and_Library_Singles_{}.png'
-for key, num in {'c_desk': 6, 'c_teacher_desk': 49, 'c_locker': 40, 'c_board': 36, 'c_lunch': 25, 'c_shelf': 47,
+for key, num in {'c_chair': 2, 'c_desk': 6, 'c_teacher_desk': 49, 'c_locker': 40, 'c_board': 36, 'c_lunch': 25, 'c_shelf': 47,
                  'c_map': 31, 'c_cork': 33, 'c_globe': 34, 'c_chart': 32}.items():
     im = load(inte, CL.format(num))
+    if key == 'c_chair':
+        im = im.crop((0, 15, 16, 26))  # 只留椅背，擋住學生下半身
     manifest['objects'][key] = {'file': save(im, f'obj/{key}.png'), 'w': im.width, 'h': im.height}
 SC = '13_School_Singles_16x16/ME_Singles_School_16x16_'
 for key, rel in {'s_court': 'Basketball_Court_5', 's_soccer': 'Soccer_Court_1', 's_slide': 'School_Yard_Toy_12',
