@@ -44,7 +44,7 @@ function bodyScale(a: Agent): [number, number] {
 
 const FX_ICON: Record<string, string> = {
   tears: '💧', hammer: '🔨', elephant: '🐘', shout: '❗', laugh: '😆', music: '🎵', slime: '🟢', basketball: '🏀',
-  soccer: '⚽', zzz: '💤', anger: '💢', hit: '💥', heart: '❤️',
+  soccer: '⚽', handball: '🤾', zzz: '💤', anger: '💢', hit: '💥', heart: '❤️',
 };
 
 export class GameScene extends Phaser.Scene {
@@ -300,6 +300,7 @@ export class GameScene extends Phaser.Scene {
     const bubbles: { b: Bubble; ax: number; ay: number; depth: number }[] = [];
     for (const k of w.kids) this.drawAgent(k, k.name ?? k.no + '號', bubbles);
     this.drawAgent(w.teacher, '導師', bubbles);
+    for (const st of w.staff) this.drawAgent(st, w.teacherName(st), bubbles);
     this.layoutBubbles(bubbles);
     this.drawEffects(w);
     const sel = app.selected ? w.kid(app.selected) : undefined;
@@ -339,7 +340,7 @@ export class GameScene extends Phaser.Scene {
     const headY = y - lift + sit - (a.state === 'down' ? 12 : 30 * sy);
     v.name.setText(label).setPosition(x, headY).setDepth(2e6 + y);
     if (a.bubble) {
-      this.setBubble(v.bubble, label, a.bubble.text, a.id === 'T');
+      this.setBubble(v.bubble, label, a.bubble.text, a.id.startsWith('T'));
       bubbles.push({ b: v.bubble, ax: x, ay: headY - 1, depth: y });
     } else v.bubble.box.setVisible(false);
     const sleeping = a.anim === 'deskSleep';
