@@ -100,7 +100,7 @@ export function initUI() {
   $<HTMLInputElement>('#import-file').addEventListener('change', async (e) => {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (!f) return;
-    try { app.setWorld(School.deserialize(await f.text())); app.save(); toast('已匯入存檔'); }
+    try { const w = School.deserialize(await f.text()); w.ensureStaffLooks(app.manifest.char); app.setWorld(w); app.save(); toast('已匯入存檔'); }
     catch (err) { toast('匯入失敗：' + (err as Error).message); }
     (e.target as HTMLInputElement).value = '';
   });

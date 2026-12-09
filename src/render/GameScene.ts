@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { app } from '../app';
 import { Ground, cornerMask, PROPS } from '../school/map';
 import type { Agent, Kid, School, Effect } from '../school/world';
+import { teacherById } from '../school/teachers';
 
 const T = 16;
 const LAYERS = ['body', 'eyes', 'outfit', 'hair', 'acc'] as const;
@@ -36,7 +37,13 @@ interface View {
 /** 體型：身高、胖瘦對應到圖片縮放 */
 function bodyScale(a: Agent): [number, number] {
   const kid = a as Kid;
-  if (!kid.no) return [1, 1.05];
+  if (!kid.no) {
+    const tp = teacherById(a.id);
+    if (!tp) return [1, 1.05];
+    const h = { 矮: 0.97, 中: 1.03, 高: 1.09 }[tp.height];
+    const w = { 瘦: 1, 中: 1.05, 胖: 1.14, 壯: 1.14 }[tp.build];
+    return [h * w, h];
+  }
   const h = ({ 迷你: 0.84, 矮: 0.9, 中: 0.95, 高: 1.0 } as Record<string, number>)[kid.height] ?? 0.95;
   const w = ({ 瘦: 1, 中: 1.04, 胖: 1.12 } as Record<string, number>)[kid.build] ?? 1;
   return [h * w, h];

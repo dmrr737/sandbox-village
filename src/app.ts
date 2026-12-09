@@ -58,7 +58,9 @@ class App {
     try {
       const s = localStorage.getItem(SAVE_KEY);
       if (!s) return false;
-      this.setWorld(School.deserialize(s));
+      const w = School.deserialize(s);
+      w.ensureStaffLooks(this.manifest.char);
+      this.setWorld(w);
       return true;
     } catch (e) {
       console.warn('讀檔失敗', e);
