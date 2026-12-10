@@ -588,3 +588,64 @@ export function groupExperiment(w: School, t: Agent) {
   });
   w.later.push({ at: w.clock + 10 + groups.length * 4, fn: () => w.addLog('class', [], `自然課分組做實驗：${results.join('、')}。`) });
 }
+
+// ---------- 視聽教室講座 ----------
+export const LECTURES: Record<string, { lines: string[]; q: [string, string, string] }> = {
+  性別平等: { lines: ['每個人都值得被尊重，不分性別。', '男生也可以哭，女生也可以很勇敢。', '身體界線很重要，不舒服就要說「不」。', '開玩笑也要注意，不要讓別人不舒服。'], q: ['有沒有人知道什麼是身體界線？', '就是別人不能隨便碰我們！', '很好！說得很清楚。'] },
+  租稅教育: { lines: ['大家買東西付的錢，有一部分是稅喔。', '學校、馬路、公園，都是用稅金蓋的。', '買東西記得拿發票！'], q: ['誰知道統一發票可以做什麼？', '可以對獎！', '沒錯，還可以證明有繳稅喔。'] },
+  反霸凌: { lines: ['霸凌不只是打人，嘲笑、排擠也是。', '看到有人被欺負，要告訴老師。', '每個人都不一樣，要互相尊重。'], q: ['如果看到同學被欺負，你會怎麼做？', '告訴老師！', '對！不要當旁觀者。'] },
+  反毒宣導: { lines: ['陌生人給的飲料不要隨便喝。', '毒品會傷害大腦，一次都不能碰。', '有人引誘你，要勇敢說「不」！'], q: ['有人給你來路不明的糖果，要怎麼辦？', '不要吃，跟大人說！', '答對了，很棒！'] },
+  家庭教育: { lines: ['家人是我們最重要的支持。', '今天回家，可以跟爸媽說聲謝謝。', '有心事，可以跟家人聊一聊。'], q: ['你最近一次幫忙做家事是什麼時候？', '昨天有幫忙洗碗！', '好棒，繼續保持！'] },
+  網路安全: { lines: ['不要在網路上公開自己的地址和電話。', '網路上認識的朋友不一定是真的。', '收到怪怪的訊息，要告訴大人。'], q: ['密碼可以告訴好朋友嗎？', '不行！', '沒錯，密碼要自己保管好。'] },
+  交通安全: { lines: ['過馬路要走斑馬線，看清楚左右來車。', '騎腳踏車要戴安全帽。', '不要在車子旁邊玩耍。'], q: ['紅燈的時候可以過馬路嗎？', '不行！要等綠燈！', '很好！'] },
+};
+
+/** 每兩週排一堂講座：決定這週哪天第幾節 */
+export function planLecture(w: School) {
+  const r = w.rng;
+  if (w.weekday === 0) {
+    w.lecturePlan = undefined;
+    if (w.semWeek % 2 === 0 && w.semWeek !== 10 && w.semWeek !== 20) {
+      const day = r.pick([0, 1, 3, 4]);
+      w.lecturePlan = { day, period: r.int(2, day === 2 ? 4 : 6), topic: r.pick(Object.keys(LECTURES)) };
+    }
+  }
+  const p = w.lecturePlan;
+  w.lecture = p && p.day === w.weekday && !w.special ? { period: p.period, topic: p.topic } : undefined;
+}
+
+/** 講座開始：講師從校門走進來，導師帶學生去視聽教室 */
+export function startLecture(w: School, seg: Segment) {
+  const r = w.rng;
+  const topic = w.lecture!.topic;
+  const L = LECTURES[topic];
+  w.programLabel = `視聽教室講座：${topic}`;
+  const room = w.map.rooms.av;
+  const lecturer: Agent = { id: 'L:講師', x: room.front.x, y: room.front.y + 1, dir: 3, anim: 'idle', present: true, state: 'normal', look: w.parentLook() };
+  w.visitors = w.visitors.filter((v) => v.id !== 'L:講師');
+  w.visitors.push(lecturer);
+  w.setTask(lecturer, { kind: 'stand', label: `講${topic}`, dest: { ...room.front }, phase: 'go', until: Infinity, face: 3 });
+  w.teacherTo(w.map.avSide, '陪學生聽講座');
+  w.addLog('class', [], `第 ${seg.period} 節大家去視聽教室聽「${topic}」講座。`);
+  const t0 = seg.real * 0.22;
+  w.later.push({ at: w.clock + t0, fn: () => w.sayText(lecturer, `各位同學好，今天要跟大家聊聊「${topic}」。`, 4.5) });
+  L.lines.forEach((line, i) => w.later.push({ at: w.clock + t0 + 14 + i * 26, fn: () => { if (lecturer.present) w.sayText(lecturer, line, 4.5); } }));
+  const tq = t0 + 14 + L.lines.length * 26;
+  w.later.push({ at: w.clock + tq, fn: () => {
+    if (!lecturer.present) return;
+    w.sayText(lecturer, L.q[0], 4);
+    const seated = w.kids.filter((k) => k.present && k.task?.kind === 'class' && k.task.doAnim !== 'deskSleep');
+    const k = seated.sort((a, b) => w.data(b.no).int + b.mood / 20 - w.data(a.no).int - a.mood / 20 + r.range(-3, 3))[0];
+    if (!k) return;
+    w.later.push({ at: w.clock + 3, fn: () => { w.sayText(k, L.q[1], 3.5); note(k, `講座上回答了講師的問題，被稱讚了！`, 1.5); } });
+    w.later.push({ at: w.clock + 6, fn: () => w.sayText(lecturer, L.q[2], 3.5) });
+  } });
+  w.later.push({ at: w.clock + seg.real - 18, fn: () => { if (lecturer.present) { w.sayText(lecturer, '今天就到這裡，謝謝大家！', 3.5); for (const k of w.kids) if (k.present && k.task?.kind === 'class' && r.chance(0.5)) w.later.push({ at: w.clock + r.range(1, 2.5), fn: () => w.sayText(k, '謝謝講師！', 2) }); } } });
+  for (const k of w.kids) note(k, `今天去視聽教室聽「${topic}」講座。`, 1.2);
+}
+
+/** 講座結束：講師離開 */
+export function endLecture(w: School) {
+  const l = w.visitors.find((v) => v.id === 'L:講師');
+  if (l) w.setTask(l, { kind: 'visitorLeave', label: '離開學校', dest: { ...w.map.gate }, phase: 'go', until: Infinity });
+}

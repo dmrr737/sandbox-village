@@ -545,6 +545,11 @@
    "w": 112,
    "h": 24
   },
+  "c_podium": {
+   "file": "obj/c_podium.png",
+   "w": 24,
+   "h": 32
+  },
   "c_serve": {
    "file": "obj/c_serve.png",
    "w": 48,

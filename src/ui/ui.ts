@@ -37,6 +37,7 @@ export function initUI() {
         <button data-speed="2" title="2 倍速">▶▶</button>
         <button data-speed="4" title="4 倍速">4×</button>
         <button data-speed="8" title="8 倍速">8×</button>
+        <button id="btn-skip" title="直接跳到今天放學，進入晚上">⏭ 跳過今日</button>
       </div>
       <div class="tools">
         <button id="btn-items" title="放道具">🎁 道具</button>
@@ -73,8 +74,8 @@ export function initUI() {
         <li><b>抓起來</b>：電腦按住學生拖曳；手機長按再拖。放開就會落回地面。</li>
         <li><b>放道具</b>：按「🎁 道具」選球、零食、紙條或玩具，再點地圖放下，看誰會去撿。</li>
         <li><b>週報、日記</b>：每週五放學後會出週報；點學生可以看他的小日記和人際關係。</li>
-        <li><b>行事曆</b>：第 4 週星期二班親會；段考後幾週有運動會；萬聖節、聖誕節和校外教學也會出現。</li>
-        <li><b>時間</b>：依課表上課，一節課 5 分鐘、下課 2.5 分鐘。晚上和週末會自動跳過，可以用 2×～8× 快轉。</li>
+        <li><b>行事曆</b>：第 4 週星期二班親會；段考後幾週有運動會；萬聖節、聖誕節和校外教學也會出現；大約每兩週會去視聽教室聽一場講座。</li>
+        <li><b>時間</b>：依課表上課，一節課 5 分鐘、下課 2.5 分鐘。晚上和週末會自動跳過，可以用 2×～8× 快轉，或按「⏭ 跳過今日」（N 鍵）直接到放學。</li>
         <li><b>考試</b>：第 2 週起，週一考英語、週四考國語、週五考數學；自然、社會、體育不定期評量；第 10、20 週是段考。</li>
         <li><b>鏡頭</b>：拖曳空地、方向鍵或 WASD 移動；滾輪或雙指縮放。</li>
       </ul>
@@ -91,9 +92,11 @@ export function initUI() {
     if (e.code === 'Space') { e.preventDefault(); setSpeed(app.paused ? app.speed : 0); }
     const map: Record<string, number> = { '1': 1, '2': 2, '3': 4, '4': 8 };
     if (map[e.key]) setSpeed(map[e.key]);
+    if (e.key === 'n' || e.key === 'N') skipToday();
     if (e.key === 'Escape') { app.select(null); $('#gradebook').hidden = true; $('#report').hidden = true; if (app.placing) { app.placing = null; refreshItems(); } }
   });
   $('#btn-names').addEventListener('click', () => { app.showNames = !app.showNames; refreshTop(); });
+  $('#btn-skip').addEventListener('click', skipToday);
   $('#btn-sound').addEventListener('click', () => { setSound(!soundEnabled()); refreshTop(); });
   $('#btn-items').addEventListener('click', () => { const b = $('#itembar'); b.hidden = !b.hidden; if (b.hidden) app.placing = null; refreshItems(); });
   $('#itembar').addEventListener('click', (e) => {
@@ -175,6 +178,17 @@ export function initUI() {
   setInterval(() => app.save(), 30000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) app.save(); });
   window.addEventListener('pagehide', () => app.save());
+}
+
+/** 把今天剩下的時間一口氣跑完（事件照常發生），直接進入晚上 */
+function skipToday() {
+  const w = app.world;
+  if (w.night) { toast('已經放學了'); return; }
+  const day = w.day;
+  let g = 0;
+  while (!w.night && w.day === day && g++ < 20000) w.advance(1, 1);
+  renderLog();
+  toast(`${WEEKDAYS[day % 5]}過完了`);
 }
 
 function setSpeed(s: number) {

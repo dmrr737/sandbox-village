@@ -290,6 +290,17 @@ def draw_lunch():
     # 湯勺
     d.line([14, 22, 20, 16], fill=dark); d.ellipse([12, 21, 16, 25], fill=steel)
     return im
+def draw_podium():
+    """講台：木頭講桌，上面有麥克風"""
+    im = Image.new('RGBA', (24, 32)); d = ImageDraw.Draw(im)
+    ol = (43, 40, 58, 255); wood = (196, 128, 70, 255); hi = (226, 162, 96, 255); sh = (150, 92, 50, 255)
+    d.rectangle([1, 10, 22, 31], fill=ol); d.rectangle([2, 11, 21, 30], fill=wood)
+    d.rectangle([2, 11, 21, 13], fill=hi); d.rectangle([2, 27, 21, 30], fill=sh)
+    d.rectangle([8, 17, 15, 22], fill=sh)
+    d.rectangle([0, 8, 23, 11], fill=ol); d.rectangle([1, 9, 22, 10], fill=hi)
+    d.line([12, 2, 12, 8], fill=(70, 70, 82, 255)); d.ellipse([10, 0, 14, 4], fill=(40, 40, 48, 255))
+    return im
+manifest['objects']['c_podium'] = {'file': save(draw_podium(), 'obj/c_podium.png'), 'w': 24, 'h': 32}
 manifest['objects']['c_serve'] = {'file': save(draw_lunch(), 'obj/c_serve.png'), 'w': 48, 'h': 40}
 manifest['objects']['c_pcdesk'] = {'file': save(draw_table(32, 16, WOOD, mon=True), 'obj/c_pcdesk.png'), 'w': 32, 'h': 24}
 manifest['objects']['c_counter'] = {'file': save(draw_table(112, 24, WOOD, mon=True), 'obj/c_counter.png'), 'w': 112, 'h': 32}

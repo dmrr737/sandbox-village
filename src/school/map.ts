@@ -38,6 +38,8 @@ export interface SchoolMap {
   broadcast: Pt[];
   /** 廁所隔間門口 */
   toilets: Pt[];
+  /** 視聽教室裡導師站的地方 */
+  avSide: Pt;
   /** 自然教室實驗分組（同一張實驗桌） */
   sciGroups: string[][];
   /** 飲水機前 */
@@ -113,12 +115,13 @@ export const PROPS: Record<string, PropDef> = {
   recycle: P('c_recycle', 1, 2, '回收桶', [0, 1, 1, 1]),
   pcdesk: P('c_pcdesk', 2, 2, '廣播電腦', [0, 1, 2, 1]),
   serve: P('c_serve', 3, 3, '配膳桌', [0, 2, 3, 1]),
+  podium: P('c_podium', 2, 2, '講台', [0, 1, 2, 1]),
 };
 
 /** 座位：face 0 右、1 上、2 左、3 下；stool 坐圓凳，否則是有椅背的椅子 */
 export interface Seat extends Pt { face: 0 | 1 | 2 | 3; stool?: boolean }
 
-export type RoomId = 'home' | 'sci' | 'eng' | 'art' | 'local';
+export type RoomId = 'home' | 'sci' | 'eng' | 'art' | 'local' | 'av';
 export interface Room {
   id: RoomId;
   name: string;
@@ -151,6 +154,7 @@ const ART = { x0: 48, y0: 0, x1: 63, y1: 19 };
 const LOCAL = { x0: 65, y0: 0, x1: 80, y1: 19 };
 const OFFICE = { x0: 49, y0: 23, x1: 66, y1: 37 };
 const WC = { x0: 41, y0: 37, x1: 48, y1: 45 };
+const AV = { x0: 50, y0: 40, x1: 79, y1: 59 };
 
 export function buildSchool(): SchoolMap {
   const ground = new Uint8Array(W * H);
@@ -184,6 +188,11 @@ export function buildSchool(): SchoolMap {
   // 辦公室：門開在上面，接科任教室走廊
   room(OFFICE, Ground.Wood, [5, 6, 9, 10], [5, 6, 9, 10]);
   for (let y = OFFICE.y0; y <= OFFICE.y0 + 2; y++) { set(57, y, Ground.Wood); set(58, y, Ground.Wood); }
+  // 視聽教室：從科任教室走廊往下接過去，前面有講台（舞台）
+  fill(67, 23, 69, AV.y0 - 1, Ground.Corridor);
+  room(AV, Ground.Wood, [5, 6, 9, 10, 13, 14], [5, 6, 9, 10, 13, 14]);
+  for (let y = AV.y0; y <= AV.y0 + 2; y++) { set(67, y, Ground.Wood); set(68, y, Ground.Wood); }
+  fill(57, AV.y0 + 3, 72, AV.y0 + 4, Ground.Corridor);
 
   // 科任教室
   room(SCI, Ground.Corridor, [4, 5, 9, 10, 13, 14], [9, 10]);
@@ -293,8 +302,15 @@ export function buildSchool(): SchoolMap {
   // 校舍旁
   add('flag', 26, OY + 6);
   add('tower', 33, OY + 1);
-  // 右邊的校園花園
-  add('bench', 70, 40); add('bench', 56, 50);
+  // 視聽教室：講台、投影幕、很多排椅子
+  add('board', 61, AV.y0 + 1); add('board', 63, AV.y0 + 1); add('board', 65, AV.y0 + 1);
+  add('podium', 64, AV.y0 + 3);
+  add('plant_s', 51, AV.y0 + 1); add('plant_s', 78, AV.y0 + 1);
+  const avFree: Seat[] = [];
+  for (let row = 0; row < 6; row++) for (let c = 0; c < 13; c++) {
+    const x = 53.5 + c * 2, y = AV.y0 + 7.6 + row * 1.8;
+    avFree.push({ x, y, face: 1 });
+  }
   // 廁所、飲水機、垃圾桶
   add('stall', 42, 38); add('stall', 44, 38); add('stall', 46, 38);
   add('sink', 44, 43); add('sink', 46, 43);
@@ -365,6 +381,7 @@ export function buildSchool(): SchoolMap {
     eng: { id: 'eng', name: '英語教室', ...fl(ENG), front: { x: 41.5, y: 5.2 }, seats: engSeats },
     art: { id: 'art', name: '美勞教室', ...fl(ART), front: { x: ART.x0 + 6, y: 5.2 }, free: artFree },
     local: { id: 'local', name: '本土語教室', ...fl(LOCAL), front: { x: LOCAL.x0 + 6, y: 5.2 }, free: localFree },
+    av: { id: 'av', name: '視聽教室', ...fl(AV), front: { x: 66.8, y: AV.y0 + 4.4 }, free: avFree },
   };
 
   return {
@@ -374,6 +391,7 @@ export function buildSchool(): SchoolMap {
     broadcast: [{ x: 64.5, y: 35.6 }, { x: 65.5, y: 35.6 }],
     toilets: [{ x: 43, y: OY + 18.4 }, { x: 45, y: OY + 18.4 }, { x: 47, y: OY + 18.4 }],
     water: { x: 16.5, y: OY + 19.4 },
+    avSide: { x: AV.x0 + 3, y: AV.y0 + 5 },
     sciGroups: [['04', '05', '08'], ['15', '11', '14', '13', '19'], ['10', '18', '02', '17'], ['06', '20', '03', '07', '09'], ['01', '12', '16']],
     trashSpot: { x: 24.5, y: OY + 23.6 },
     peFront: { x: 9, y: OY + 35.6 },
@@ -392,7 +410,6 @@ export function buildSchool(): SchoolMap {
       { key: 'arch', p: { x: 19.5, y: OY + 31.5 }, label: '攀爬架' },
       { key: 'play', p: { x: 7.5, y: OY + 41.5 }, label: '遊戲器材' },
       { key: 'bench', p: { x: 15, y: OY + 36.6 }, label: '長椅' },
-      { key: 'bench', p: { x: 71, y: 40.6 }, label: '花園長椅' },
     ],
   };
 }
@@ -403,6 +420,7 @@ const inR = (x: number, y: number, r: { x0: number; y0: number; x1: number; y1: 
 export function roomAt(x: number, y: number): RoomId | 'office' | 'toilet' | undefined {
   if (inR(x, y, OFFICE)) return 'office';
   if (inR(x, y, WC)) return 'toilet';
+  if (inR(x, y, AV)) return 'av';
   if (y < OY + 17.5 && y >= OY && x < 21.5) return 'home';
   if (inR(x, y, SCI)) return 'sci';
   if (inR(x, y, ENG)) return 'eng';

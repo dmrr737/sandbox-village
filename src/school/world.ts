@@ -13,7 +13,7 @@ import studentsData from './data/students.json';
 import { addRel, addRel2, stat, scene, note, newGossip, tryGossip, writeDiaries, Gossip } from './social';
 import { makeReport, Report } from './report';
 import { Item, itemDecide, itemArrived, itemTick, itemsInClass } from './items';
-import { SpecialKind, Critter, planDay, specialBefore, specialAfter, updateCritters, groupExperiment } from './events';
+import { SpecialKind, Critter, planDay, specialBefore, specialAfter, updateCritters, groupExperiment, planLecture, startLecture, endLecture } from './events';
 
 export const SAVE_VERSION = 2;
 const STEP = 1 / 30; // 模擬步長（現實秒）
@@ -153,6 +153,9 @@ export class School {
   programLabel?: string;
   drill = false;
   expDone = false;
+  /** 每兩週一堂視聽教室講座 */
+  lecturePlan?: { day: number; period: number; topic: string };
+  lecture?: { period: number; topic: string };
   get indoorNow() { return indoorOnlyNow(this.seg) || this.weather === 'rain' || this.freeIndoor; }
   onReport?: (r: Report) => void;
   /** 今天的分鐘數 */
@@ -259,7 +262,7 @@ export class School {
   /** 現在負責這個班的老師：科任課是科任老師，其他時間是導師 */
   get lead(): Agent {
     const seg = this.seg;
-    if (seg?.type === 'class' && seg.subject && SPECIALIST_SUBJECTS.includes(seg.subject) && !this.isExamPeriod()) {
+    if (seg?.type === 'class' && seg.subject && SPECIALIST_SUBJECTS.includes(seg.subject) && !this.isExamPeriod() && !(this.lecture && seg.period === this.lecture.period)) {
       const s = this.staff.find((x) => x.id === teacherFor(seg.subject)?.id);
       if (s?.present) return s;
     }
@@ -270,6 +273,7 @@ export class School {
     return (sem === MIDTERM_WEEK || sem === FINAL_WEEK) && !!EXAM_PERIODS[this.weekday]?.[this.seg?.period ?? 0];
   }
   teacherName(a: Agent) {
+    if (a.id === 'L:講師') return '講師';
     if (a.id.startsWith('P:')) { const k = this.kid(a.id.slice(2)); return k ? `${this.callName(k)}的家長` : '家長'; }
     return a.id === 'T' ? '導師' : teacherById(a.id)?.name ?? '老師';
   }
@@ -290,6 +294,7 @@ export class School {
   get lessonRoom(): RoomId {
     const seg = this.seg;
     if (seg?.type !== 'class' || this.isExamPeriod()) return 'home';
+    if (this.lecture && seg.period === this.lecture.period) return 'av';
     return ({ 自然: 'sci', 英語: 'eng', 國際: 'eng', 美勞: 'art', 本土: 'local' } as Record<string, RoomId>)[seg.subject ?? ''] ?? 'home';
   }
   /** 美勞、本土課隨機亂坐的位子 */
@@ -441,7 +446,7 @@ export class School {
     for (const k of this.kids) if (k.away) {
       k.present = true; k.x = k.away.x; k.y = k.away.y; k.away = undefined; k.task = undefined;
     }
-    if (seg.type === 'arrive') planDay(this);
+    if (seg.type === 'arrive') { planDay(this); planLecture(this); }
     if (specialBefore(this, seg)) return;
     // 校長偶爾出現在辦公室，偶爾回校長室
     const pr = this.staff.find((x) => x.id === 'T:校長');
@@ -489,7 +494,7 @@ export class School {
         }
         break;
       case 'class': {
-        const pe = seg.subject === '體育' && this.weather !== 'rain';
+        const pe = seg.subject === '體育' && this.weather !== 'rain' && !(this.lecture && seg.period === this.lecture.period);
         this.expDone = false;
         this.fx('bell', 10, this.map.teacherFront.y);
         this.assignFreeSeats();
@@ -513,7 +518,8 @@ export class School {
             this.setTask(t, { kind: 'askEarly', label: '去問導師能不能讓學生先回去吃飯', dest: { x: this.map.teacherDesk.x - 1.2, y: this.map.teacherDesk.y }, phase: 'go', until: Infinity });
           } });
         }
-        const spec = seg.subject && SPECIALIST_SUBJECTS.includes(seg.subject) && !this.isExamPeriod() ? this.staff.find((x) => x.id === teacherFor(seg.subject)?.id) : undefined;
+        const lectureNow = this.lessonRoom === 'av';
+        const spec = !lectureNow && seg.subject && SPECIALIST_SUBJECTS.includes(seg.subject) && !this.isExamPeriod() ? this.staff.find((x) => x.id === teacherFor(seg.subject)?.id) : undefined;
         this.classMode = undefined;
         // 音樂課有時有趣、有時嚴肅
         this.classStyle = seg.subject === '音樂' ? (this.rng.chance(0.5) ? 'fun' : 'serious') : undefined;
@@ -524,11 +530,12 @@ export class School {
           spec.task = undefined;
           this.teacherTo(pe ? this.map.peFront : this.map.rooms[this.lessonRoom].front, pe ? '帶體育課' : `上${seg.subject}`, spec);
           this.teacherTo(this.map.teacherDesk, '改作業');
-        } else this.teacherTo(this.map.teacherFront, `上${seg.subject}`);
+        } else if (lectureNow) startLecture(this, seg);
+        else this.teacherTo(this.map.teacherFront, `上${seg.subject}`);
         const exam = (sem === MIDTERM_WEEK || sem === FINAL_WEEK) ? EXAM_PERIODS[this.weekday]?.[seg.period ?? 0] : undefined;
         if (exam) {
           this.later.push({ at: this.clock + 8, fn: () => this.startTest(exam, sem === MIDTERM_WEEK ? 'midterm' : 'final', seg.real * 0.8) });
-        } else if (sem >= 2 && seg.subject && (seg.subject === '自然' || seg.subject === '社會' || seg.subject === '體育')) {
+        } else if (sem >= 2 && !lectureNow && seg.subject && (seg.subject === '自然' || seg.subject === '社會' || seg.subject === '體育')) {
           const subject = seg.subject as Subject;
           const already = this.kids[0].grades[subject].some((g) => g.week === sem && g.sem === this.semester);
           if (!already && this.rng.chance(seg.subject === '體育' ? 0.25 : 0.3))
@@ -630,6 +637,7 @@ export class School {
   }
 
   leaveSegment(seg: Segment) {
+    if (seg.type === 'class' && this.lecture && seg.period === this.lecture.period) endLecture(this);
     this.idleTask = undefined; this.freeIndoor = false; this.programLabel = undefined; this.drill = false;
     if (seg.type === 'class' || seg.type === 'nap') this.fx('bell', 10, this.map.teacherFront.y);
     // 科任老師下課離開
@@ -1391,7 +1399,7 @@ export class School {
     const r = this.rng;
     // 科任老師的課：喜歡的課比較乖，討厭的課（美勞、本土）比較會吵、會睡
     const mis = (tp?.misbehave ?? 1) * (1 + hater * 0.8) * (this.classStyle === 'serious' ? 0.7 : 1);
-    const slp = (tp?.sleep ?? 1) * (1 + hater * 0.8);
+    const slp = (tp?.sleep ?? 1) * (1 + hater * 0.8) * (this.lessonRoom === 'av' ? 1.6 : 1);
     const sleepP = ((p.cls.sleep ?? 0) + (afternoon ? p.cls.sleepAfternoon ?? 0 : 0) + (p.cls.sleepSubjects?.[seg?.subject ?? ''] ?? 0) + (k.stamina < 25 ? 0.15 : 0) + (slp > 1 ? 0.025 * (slp - 1) : 0)) * slp + (k.cmd?.kind === 'sleep' ? 1 : 0);
     if (!sleeping && r.chance(sleepP)) { this.misbehave(k, 'sleep'); return; }
     if (p.cls.leaveSeat && r.chance(p.cls.leaveSeat * mis)) { this.misbehave(k, 'leaveSeat'); return; }
@@ -1986,7 +1994,7 @@ export class School {
         task.next = this.clock + this.rng.range(25, 50);
         if (this.rng.chance(0.4)) {
           const room = this.map.rooms[this.lessonRoom];
-          const back = { ...room.front };
+          const back = room.id === 'av' ? { ...this.map.avSide } : { ...room.front };
           let aisle: Pt = room.id === 'home' ? { x: 4 + 2 * this.rng.int(0, 4), y: this.map.teacherFront.y + this.rng.range(2.4, 11.4) } : this.randomIn({ x0: room.x0, y0: room.y0 + 4, x1: room.x1, y1: room.y1 });
           if (room.id !== 'home' && !isWalkable(this.map, Math.floor(aisle.x), Math.floor(aisle.y))) aisle = back;
           this.setTask(t, { kind: 'patrol', label: '巡視', dest: aisle, phase: 'go', until: Infinity });
@@ -2003,7 +2011,7 @@ export class School {
     const seg = this.seg;
     const seated = this.kids.filter((k) => k.present && k.task?.kind === 'class' && k.task.phase === 'do' && k.task.doAnim !== 'deskSleep');
     if (!seated.length) return;
-    if (this.drill || this.blackoutUntil > this.clock) return;
+    if (this.drill || this.blackoutUntil > this.clock || this.lessonRoom === 'av') return;
     const ev = tp?.events ?? { interact: 0.08 };
     const fun = this.classStyle === 'fun' ? 1.5 : 1;
     if (this.items.length) itemsInClass(this, t);
@@ -2162,7 +2170,7 @@ export class School {
     return JSON.stringify({
       v: SAVE_VERSION, day: this.day, minute: this.minute, clock: this.clock, rng: this.rng.state,
       kids: this.kids.map((k) => ({ ...k, task: undefined, bubble: undefined, flight: undefined, state: 'normal' })),
-      plan: this.plan, gossip: this.gossip, gossipSeq: this.gossipSeq, reports: this.reports, scenes: this.scenes,
+      plan: this.plan, lecturePlan: this.lecturePlan, gossip: this.gossip, gossipSeq: this.gossipSeq, reports: this.reports, scenes: this.scenes,
       teacherLook: this.teacher.look, staffV: 2, staffLooks: this.staff.map((x) => [x.id, x.look]), log: this.log.slice(-400), savedAt: Date.now(),
     });
   }
@@ -2174,7 +2182,7 @@ export class School {
     w.day = d.day; w.rng.state = d.rng; w.log = d.log; w.clock = d.clock ?? 0;
     for (const e of w.log) e.text = e.text.replace('（又是他）', '');
     w.kids = d.kids;
-    w.plan = d.plan; w.gossip = d.gossip ?? []; w.gossipSeq = d.gossipSeq ?? 0; w.reports = d.reports ?? []; w.scenes = d.scenes ?? [];
+    w.plan = d.plan; w.lecturePlan = d.lecturePlan; w.gossip = d.gossip ?? []; w.gossipSeq = d.gossipSeq ?? 0; w.reports = d.reports ?? []; w.scenes = d.scenes ?? [];
     for (const k of w.kids) { k.x = w.map.gate.x; k.y = w.map.gate.y; k.away = undefined; k.hiddenUntil = undefined; k.lateClass = undefined; k.nextCheck = 0; k.cryUntil = undefined; k.cmd = undefined; k.downUntil = undefined; }
     w.teacher = { id: 'T', x: w.map.teacherDesk.x, y: w.map.teacherDesk.y, dir: 3, anim: 'idle', present: true, state: 'normal', look: d.teacherLook };
     const looks = new Map<string, Look>(d.staffLooks ?? []);
