@@ -38,6 +38,8 @@ export interface SchoolMap {
   broadcast: Pt[];
   /** 廁所隔間門口 */
   toilets: Pt[];
+  /** 自然教室實驗分組（同一張實驗桌） */
+  sciGroups: string[][];
   /** 飲水機前 */
   water: Pt;
   /** 垃圾桶旁 */
@@ -372,6 +374,7 @@ export function buildSchool(): SchoolMap {
     broadcast: [{ x: 64.5, y: 35.6 }, { x: 65.5, y: 35.6 }],
     toilets: [{ x: 43, y: OY + 18.4 }, { x: 45, y: OY + 18.4 }, { x: 47, y: OY + 18.4 }],
     water: { x: 16.5, y: OY + 19.4 },
+    sciGroups: [['04', '05', '08'], ['15', '11', '14', '13', '19'], ['10', '18', '02', '17'], ['06', '20', '03', '07', '09'], ['01', '12', '16']],
     trashSpot: { x: 24.5, y: OY + 23.6 },
     peFront: { x: 9, y: OY + 35.6 },
     nextClass: { x: 0.5, y: OY + 19.5 },

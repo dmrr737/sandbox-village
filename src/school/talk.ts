@@ -17,6 +17,8 @@ export interface Topic {
   /** 什麼時候會講 */
   when?: ('break' | 'class' | 'arrive' | 'lunch')[];
   w?: number;
+  /** 只在特別的日子（或下雨天）出現 */
+  special?: 'halloween' | 'xmas' | 'rain' | 'sports' | 'trip';
   open: string;
   replies: Reply[];
   /** 特定的人回答時用這些 */
@@ -86,6 +88,16 @@ export const TOPICS: Topic[] = [
 
   { open: '作業借我抄。', who: ['14'], to: ['13'], w: 6, when: ['arrive', 'break'], replies: [['……好吧，只能看一下喔。', '謝啦！'], ['自己寫啦。', '拜託啦～'], '你又沒寫喔？'] },
   { open: '要抄作業嗎？', who: ['14'], to: ['15'], w: 6, when: ['arrive', 'break'], replies: [['要！', '拿去。'], ['好啊，謝啦！', '不客氣～'], '我寫完了啦。'] },
+
+  // ---------- 特別的日子 ----------
+  { open: '不給糖就搗蛋！', special: 'halloween', w: 6, when: ['break', 'arrive', 'lunch'], replies: [['給你一顆糖！', '謝啦！'], ['我沒有糖……', '那就搗蛋！哇——！'], '你這是什麼裝扮啦哈哈。'] },
+  { open: '你扮成什麼？', special: 'halloween', w: 4, when: ['break', 'arrive', 'lunch'], replies: ['南瓜！', ['吸血鬼！', '好帥喔！'], '我是鬼～嗚～'] },
+  { open: '哇！嚇到你了吧！', special: 'halloween', w: 3, when: ['break', 'lunch'], replies: ['啊——！', ['一點都不可怕。', '哼，下次一定嚇到你。']] },
+  { open: '你交換禮物準備了什麼？', special: 'xmas', w: 5, when: ['break', 'arrive', 'lunch'], replies: ['秘密！', ['一個很棒的東西。', '我好期待！'], '我昨天晚上才去買的……'] },
+  { open: '聖誕老人是真的嗎？', special: 'xmas', w: 3, who: ['09', '15', '19'], when: ['break', 'arrive', 'lunch'], replies: [['當然是真的！', '那他怎麼進我家？'], '是你爸媽啦。'] },
+  { open: '又下雨了，不能去打球……', special: 'rain', w: 5, who: ['01', '02', '06', '16', '17', '04', '05'], when: ['break', 'arrive', 'lunch'], replies: ['對啊，好無聊。', ['那來玩牌！', '好啊！'], '在走廊玩一下就好。'] },
+  { open: '雨好大喔。', special: 'rain', w: 2, when: ['break', 'arrive', 'lunch', 'class'], replies: ['我沒帶傘……', ['等一下會停吧。', '希望啦。']] },
+  { open: '等一下大隊接力你跑第幾棒？', special: 'sports', w: 5, when: ['break', 'arrive', 'lunch'], replies: [['第五棒！', '加油！'], '最後一棒，壓力好大……', '我不想跑……'] },
 
   // ---------- 找老師聊天 ----------
   { open: '老師老師！', teacher: true, replies: ['怎麼了？', '嗯？什麼事？'] },

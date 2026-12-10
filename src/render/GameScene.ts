@@ -3,6 +3,9 @@ import { app } from '../app';
 import { Ground, cornerMask, PROPS } from '../school/map';
 import type { Agent, Kid, School, Effect } from '../school/world';
 import { teacherById } from '../school/teachers';
+import { ITEM_INFO, placeItem } from '../school/items';
+import { COSTUMES } from '../school/events';
+import { initAudio, playSound, setCrowd } from './audio';
 
 const T = 16;
 const LAYERS = ['body', 'eyes', 'outfit', 'hair', 'acc'] as const;
@@ -35,6 +38,7 @@ interface View {
   side?: 'sit' | 'sleep' | 'down';
   blanket?: Phaser.GameObjects.Rectangle;
   sideDir?: number;
+  hat?: Phaser.GameObjects.Text;
 }
 
 /** 體型：身高、胖瘦對應到圖片縮放 */
@@ -54,8 +58,9 @@ function bodyScale(a: Agent): [number, number] {
 
 const FX_ICON: Record<string, string> = {
   tears: '💧', hammer: '🔨', elephant: '🐘', shout: '❗', laugh: '😆', music: '🎵', slime: '🟢', basketball: '🏀',
-  soccer: '⚽', handball: '🤾', zzz: '💤', anger: '💢', hit: '💥', heart: '❤️',
+  soccer: '⚽', handball: '🤾', zzz: '💤', anger: '💢', hit: '💥', heart: '❤️', gift: '🎁', cheer: '🎉', bang: '💨', alarm: '🚨',
 };
+const SOUND_FX = new Set(['bell', 'scream', 'recorder', 'alarm', 'cheer', 'bang', 'gift']);
 
 export class GameScene extends Phaser.Scene {
   private views = new Map<string, View>();
@@ -80,8 +85,24 @@ export class GameScene extends Phaser.Scene {
     for (const [key, o] of Object.entries(m.objects)) if (used.has(key)) this.load.image('obj:' + key, 'assets/' + o.file);
   }
 
+  private things = new Map<string, Phaser.GameObjects.Text>();
+  private rain?: Phaser.GameObjects.TileSprite;
+  private dark?: Phaser.GameObjects.Rectangle;
+
   create() {
     this.cameras.main.setBackgroundColor('#2d6e45');
+    initAudio();
+    // 雨：畫一張斜線的貼圖，鋪滿畫面往下捲
+    if (!this.textures.exists('rain')) {
+      const tex = this.textures.createCanvas('rain', 128, 128)!;
+      const c = tex.getContext();
+      c.strokeStyle = 'rgba(200,220,255,0.55)'; c.lineWidth = 1;
+      for (let i = 0; i < 40; i++) { const x = Math.random() * 128, y = Math.random() * 128; c.beginPath(); c.moveTo(x, y); c.lineTo(x - 3, y + 10); c.stroke(); }
+      tex.refresh();
+    }
+    this.rain = this.add.tileSprite(0, 0, this.scale.width, this.scale.height, 'rain').setOrigin(0).setScrollFactor(0).setDepth(5e6).setVisible(false);
+    this.dark = this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x0b0c22, 0.5).setOrigin(0).setScrollFactor(0).setDepth(4.9e6).setVisible(false);
+    this.scale.on('resize', () => { this.rain?.setSize(this.scale.width, this.scale.height); this.dark?.setSize(this.scale.width, this.scale.height); });
     this.selRing = this.add.ellipse(0, 0, 14, 6).setStrokeStyle(1, 0xffe14d).setFillStyle(0xffe14d, 0.25).setVisible(false);
     this.scale.on('resize', () => { const cam = this.cameras.main; if (this.zoomed && cam.zoom < this.minZoom()) cam.setZoom(this.minZoom()); });
     this.setupInput();
@@ -97,7 +118,7 @@ export class GameScene extends Phaser.Scene {
   private buildWorld() {
     const w = app.world;
     this.worldRef = w;
-    this.views.forEach((v) => { v.sprite.destroy(); v.shadow.destroy(); v.name.destroy(); v.bubble.box.destroy(); v.zzz.destroy(); v.blanket?.destroy(); });
+    this.views.forEach((v) => { v.sprite.destroy(); v.shadow.destroy(); v.name.destroy(); v.bubble.box.destroy(); v.zzz.destroy(); v.blanket?.destroy(); v.hat?.destroy(); });
     this.views.clear();
     this.propSprites.forEach((o) => o.destroy());
     this.propSprites = [];
@@ -325,9 +346,18 @@ export class GameScene extends Phaser.Scene {
     for (const v of w.visitors) this.drawAgent(v, w.teacherName(v), bubbles);
     // 已經離開的人（家長）不要留在畫面上
     const ids = new Set([...w.kids, w.teacher, ...w.staff, ...w.visitors].map((a) => a.id));
-    for (const [id, v] of this.views) if (!ids.has(id)) { v.sprite.setVisible(false); v.shadow.setVisible(false); v.name.setVisible(false); v.bubble.box.setVisible(false); v.zzz.setVisible(false); v.blanket?.setVisible(false); }
+    for (const [id, v] of this.views) if (!ids.has(id)) { v.sprite.setVisible(false); v.shadow.setVisible(false); v.name.setVisible(false); v.bubble.box.setVisible(false); v.zzz.setVisible(false); v.blanket?.setVisible(false); v.hat?.setVisible(false); }
     this.layoutBubbles(bubbles);
     this.drawEffects(w);
+    this.drawThings(w);
+    // 天氣、停電、吵鬧聲
+    const night = !!w.night;
+    this.rain!.setVisible(w.weather === 'rain' && !night);
+    if (w.weather === 'rain') { this.rain!.tilePositionY -= deltaMs * 0.35; this.rain!.tilePositionX += deltaMs * 0.1; }
+    this.dark!.setVisible(w.blackoutUntil > w.clock && !night);
+    const seg = w.segment;
+    const loud = !app.paused && app.speed <= 2 && !night && seg && (seg.type === 'break' || seg.type === 'lunch' || seg.type === 'arrive') && !w.tripOut;
+    setCrowd(loud ? Math.min(1, w.kids.filter((k) => k.present && k.bubble).length / 6 + 0.25) : 0);
     const sel = app.selected ? w.kid(app.selected) : undefined;
     if (sel && sel.present) {
       this.selRing.setVisible(true).setPosition(sel.x * T, sel.y * T).setDepth(sel.y * T - 1);
@@ -367,6 +397,11 @@ export class GameScene extends Phaser.Scene {
     const ak = this.animFor(v, a);
     if (ak !== v.animKey) { v.sprite.play(ak); v.animKey = ak; }
     const headY = y - lift + sit - (a.state === 'down' ? 12 : 30 * sy);
+    // 萬聖節變裝、聖誕帽
+    const sp = app.world.special;
+    const hatIcon = kid.no && (sp === 'halloween' || sp === 'xmas') ? (sp === 'xmas' ? '🎅' : COSTUMES[Number(kid.no) % COSTUMES.length]) : '';
+    if (hatIcon && !v.hat) { v.hat = this.add.text(0, 0, hatIcon, { fontSize: '40px' }).setOrigin(0.5, 1).setScale(0.18); v.hat.texture.setFilter(Phaser.Textures.FilterMode.LINEAR); }
+    if (v.hat) { v.hat.setVisible(!!hatIcon && a.state !== 'down'); if (hatIcon) v.hat.setText(hatIcon).setPosition(x, headY + 7).setDepth(y + 0.6); }
     v.name.setText(label).setPosition(x, headY).setDepth(2e6 + y);
     if (a.bubble) {
       this.setBubble(v.bubble, label, a.bubble.text, a.id.startsWith('T'));
@@ -381,10 +416,29 @@ export class GameScene extends Phaser.Scene {
     if (sleeping) v.zzz.setPosition(x + 3, headY + 3 + Math.sin(this.time.now / 400) * 1.5).setDepth(2e6 + y + 1);
   }
 
+  /** 道具、蟑螂、小狗 */
+  private drawThings(w: School) {
+    const alive = new Set<string>();
+    const put = (id: string, icon: string, x: number, y: number, size = 40) => {
+      alive.add(id);
+      let t = this.things.get(id);
+      if (!t) { t = this.add.text(0, 0, icon, { fontSize: size + 'px' }).setOrigin(0.5, 1).setScale(TEXT_SCALE); t.texture.setFilter(Phaser.Textures.FilterMode.LINEAR); this.things.set(id, t); }
+      t.setText(icon).setPosition(x * T, y * T).setDepth(y * T + 0.5);
+    };
+    for (const it of w.items) {
+      const holder = it.heldBy ? w.kid(it.heldBy) : undefined;
+      if (holder && !holder.present) continue;
+      put('i' + it.id, ITEM_INFO[it.kind].icon, it.x, it.y + 0.2, 36);
+    }
+    for (const c of w.critters) put('c' + c.id, c.kind === 'roach' ? '🪳' : '🐕', c.x, c.y + 0.2, c.kind === 'roach' ? 30 : 56);
+    for (const [id, t] of this.things) if (!alive.has(id)) { t.destroy(); this.things.delete(id); }
+  }
+
   private drawEffects(w: School) {
     for (const e of w.effects) {
       if (this.seenFx.has(e)) continue;
       this.seenFx.add(e);
+      if (SOUND_FX.has(e.type) && app.speed <= 4 && !app.paused) playSound(e.type);
       const icon = FX_ICON[e.type];
       if (!icon) continue;
       const x = e.x * T, y = e.y * T;
@@ -421,7 +475,7 @@ export class GameScene extends Phaser.Scene {
         this.pinch = { dist: Phaser.Math.Distance.Between(ps[0].x, ps[0].y, ps[1].x, ps[1].y), zoom: this.cameras.main.zoom };
         return;
       }
-      const id = p.rightButtonDown() ? null : this.kidAt(p.x, p.y);
+      const id = p.rightButtonDown() || app.placing ? null : this.kidAt(p.x, p.y);
       this.down = { id, x: p.x, y: p.y, time: performance.now(), touch: p.wasTouch, moved: false, pointerId: p.id };
       if (id !== null) app.select(id);
     });
@@ -453,6 +507,13 @@ export class GameScene extends Phaser.Scene {
       const dn = this.down;
       this.down = undefined;
       if (this.grabbed !== null) { this.endGrab(); return; }
+      if (dn && !dn.moved && p.id === dn.pointerId && app.placing) {
+        const wp = this.cameras.main.getWorldPoint(p.x, p.y);
+        const ok = placeItem(app.world, app.placing, wp.x / T, wp.y / T);
+        app.emit('placed', ok ? app.placing : null);
+        if (ok) app.placing = null;
+        return;
+      }
       if (dn && !dn.moved && dn.id === null && p.id === dn.pointerId) app.select(null);
     };
     this.input.on('pointerup', up);

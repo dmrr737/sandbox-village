@@ -2,6 +2,10 @@ import { app } from '../app';
 import { School, Kid, LogEntry, GradeEntry } from '../school/world';
 import { GRADED, WEEKDAYS } from '../school/schedule';
 import { openLooks } from './looks';
+import { ITEM_INFO, ItemKind } from '../school/items';
+import { SPECIAL_NAME } from '../school/events';
+import type { Report } from '../school/report';
+import { soundEnabled, setSound } from '../render/audio';
 import './style.css';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
@@ -35,9 +39,12 @@ export function initUI() {
         <button data-speed="8" title="8 倍速">8×</button>
       </div>
       <div class="tools">
+        <button id="btn-items" title="放道具">🎁 道具</button>
+        <button id="btn-report" title="班級週報">週報</button>
         <button id="btn-grades" title="全班成績">成績單</button>
         <button id="btn-names" title="顯示名字">名字</button>
         <button id="btn-log" title="事件日誌">日誌</button>
+        <button id="btn-sound" title="音效">🔊</button>
         <button id="btn-menu" title="選單">☰</button>
       </div>
     </div>
@@ -53,7 +60,9 @@ export function initUI() {
       <header><span>事件日誌</span><button id="log-filter">全部</button></header>
       <ol id="log-list"></ol>
     </section>
+    <div id="itembar" hidden>${(Object.entries(ITEM_INFO) as [ItemKind, { icon: string; name: string }][]).map(([k, v]) => `<button data-item="${k}" title="放${v.name}">${v.icon}<small>${v.name}</small></button>`).join('')}</div>
     <div id="gradebook" class="modal" hidden></div>
+    <div id="report" class="modal" hidden></div>
     <div id="night" hidden><div class="moon">🌙</div><p id="night-text"></p></div>
     <div id="help" class="modal" hidden>
       <h3>六年丙班觀察日記</h3>
@@ -62,6 +71,9 @@ export function initUI() {
         <li><b>命名</b>：學生一開始只有座號，在面板點 ✏️ 幫他取名字。</li>
         <li><b>下指令</b>：面板上有「認真讀書」「睡一下」等按鈕，學生不一定會聽話。</li>
         <li><b>抓起來</b>：電腦按住學生拖曳；手機長按再拖。放開就會落回地面。</li>
+        <li><b>放道具</b>：按「🎁 道具」選球、零食、紙條或玩具，再點地圖放下，看誰會去撿。</li>
+        <li><b>週報、日記</b>：每週五放學後會出週報；點學生可以看他的小日記和人際關係。</li>
+        <li><b>行事曆</b>：第 4 週星期二班親會；段考後幾週有運動會；萬聖節、聖誕節和校外教學也會出現。</li>
         <li><b>時間</b>：依課表上課，一節課 5 分鐘、下課 2.5 分鐘。晚上和週末會自動跳過，可以用 2×～8× 快轉。</li>
         <li><b>考試</b>：第 2 週起，週一考英語、週四考國語、週五考數學；自然、社會、體育不定期評量；第 10、20 週是段考。</li>
         <li><b>鏡頭</b>：拖曳空地、方向鍵或 WASD 移動；滾輪或雙指縮放。</li>
@@ -79,9 +91,28 @@ export function initUI() {
     if (e.code === 'Space') { e.preventDefault(); setSpeed(app.paused ? app.speed : 0); }
     const map: Record<string, number> = { '1': 1, '2': 2, '3': 4, '4': 8 };
     if (map[e.key]) setSpeed(map[e.key]);
-    if (e.key === 'Escape') { app.select(null); $('#gradebook').hidden = true; }
+    if (e.key === 'Escape') { app.select(null); $('#gradebook').hidden = true; $('#report').hidden = true; if (app.placing) { app.placing = null; refreshItems(); } }
   });
   $('#btn-names').addEventListener('click', () => { app.showNames = !app.showNames; refreshTop(); });
+  $('#btn-sound').addEventListener('click', () => { setSound(!soundEnabled()); refreshTop(); });
+  $('#btn-items').addEventListener('click', () => { const b = $('#itembar'); b.hidden = !b.hidden; if (b.hidden) app.placing = null; refreshItems(); });
+  $('#itembar').addEventListener('click', (e) => {
+    const k = (e.target as HTMLElement).closest<HTMLElement>('[data-item]')?.dataset.item as ItemKind | undefined;
+    if (!k) return;
+    app.placing = app.placing === k ? null : k;
+    refreshItems();
+    if (app.placing) toast(`點地圖放下${ITEM_INFO[k].icon}${ITEM_INFO[k].name}（Esc 取消）`);
+  });
+  app.on('placed', (k) => { toast(k ? `放下了${ITEM_INFO[k as ItemKind].icon}，看看誰會去撿` : '那裡不能放'); refreshItems(); });
+  $('#btn-report').addEventListener('click', () => { const r = $('#report'); if (!r.hidden) { r.hidden = true; return; } reportIdx = app.world.reports.length - 1; renderReport(); });
+  $('#report').addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('#rp-close')) { $('#report').hidden = true; return; }
+    if (t.closest('#rp-prev')) { reportIdx = Math.max(0, reportIdx - 1); renderReport(); return; }
+    if (t.closest('#rp-next')) { reportIdx = Math.min(app.world.reports.length - 1, reportIdx + 1); renderReport(); return; }
+    const k = t.closest<HTMLElement>('[data-kid]');
+    if (k) { app.select(k.dataset.kid!); app.follow = true; $('#report').hidden = true; }
+  });
   $('#btn-log').addEventListener('click', () => $('#log').classList.toggle('collapsed'));
   $('#btn-menu').addEventListener('click', () => { const m = $('#menu'); m.hidden = !m.hidden; });
   $('#btn-grades').addEventListener('click', () => { const g = $('#gradebook'); g.hidden = !g.hidden; if (!g.hidden) renderGradebook(); });
@@ -157,7 +188,11 @@ function refreshTop() {
   $('#week').textContent = `第${w.semester > 1 ? `${w.semester}學期 ` : ''}${w.semWeek}週 ${WEEKDAYS[w.weekday]}`;
   $('#time').textContent = w.clockText();
   const seg = w.segment;
-  $('#seg').textContent = w.test ? `📝 ${w.test.subject}${w.test.kind === 'quiz' ? '小考' : w.test.kind === 'eval' ? '評量' : w.test.kind === 'midterm' ? '期中考' : '期末考'}` : seg?.label ?? '';
+  const sp = w.special ? SPECIAL_NAME[w.special] + ' ' : '';
+  const rain = w.weather === 'rain' ? '🌧 ' : '';
+  $('#seg').textContent = w.test ? `📝 ${w.test.subject}${w.test.kind === 'quiz' ? '小考' : w.test.kind === 'eval' ? '評量' : w.test.kind === 'midterm' ? '期中考' : '期末考'}`
+    : w.tripOut ? `🚌 校外教學中（${w.tripPlace}）` : `${rain}${sp}${w.programLabel ?? seg?.label ?? ''}`;
+  $('#btn-sound').textContent = soundEnabled() ? '🔊' : '🔇';
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((b) => {
     const s = Number(b.dataset.speed);
     b.classList.toggle('on', s === 0 ? app.paused : !app.paused && app.speed === s);
@@ -168,7 +203,7 @@ function refreshTop() {
     if (night.hidden) {
       night.hidden = false;
       const next = (w.weekday + 1) % 5;
-      $('#night-text').textContent = w.night.weekend ? `週末過去了……下週${WEEKDAYS[next]}` : `夜深了……明天${WEEKDAYS[next]}`;
+      $('#night-text').textContent = w.night.weekend ? `週末過去了……下週${WEEKDAYS[next]}（本週週報出爐了）` : `夜深了……明天${WEEKDAYS[next]}`;
       night.classList.remove('fade'); void night.offsetWidth; night.classList.add('fade');
     }
   } else night.hidden = true;
@@ -177,6 +212,7 @@ function refreshTop() {
 // ---------- 日誌 ----------
 let logOnlySelected = false;
 function hookWorld() {
+  app.world.onReport = () => { reportIdx = app.world.reports.length - 1; renderReport(); };
   app.world.onLog = (e) => {
     if (logOnlySelected && app.selected && !e.actors.includes(app.selected)) return;
     const list = $('#log-list');
@@ -276,8 +312,51 @@ function renderPanel(force: boolean) {
     <div class="hw">${hw}</div>
     <h4>最近常在一起</h4>
     <div class="chips">${together}</div>
+    <h4>人際關係</h4>
+    <div class="chips">${rels(k)}</div>
+    <h4>📔 小日記</h4>
+    <ol class="story diary">${diary(k)}</ol>
     <h4>最近的事</h4>
     <ol class="story">${story}</ol>`;
+}
+
+function rels(k: Kid): string {
+  const w = app.world;
+  const others = w.kids.filter((o) => o !== k).map((o) => [o, w.liking(k.no, o.no)] as const).sort((a, b) => b[1] - a[1]);
+  const good = others.filter(([, v]) => v > 0.3).slice(0, 3).map(([o]) => `<span class="chip pos" data-kid="${o.no}">💚 ${esc(nameOf(o))}</span>`);
+  const bad = others.filter(([, v]) => v < -0.15).slice(-2).reverse().map(([o]) => `<span class="chip neg" data-kid="${o.no}">💢 ${esc(nameOf(o))}</span>`);
+  return [...good, ...bad].join('') || '<span class="chip muted">還看不出來</span>';
+}
+
+function diary(k: Kid): string {
+  const list = (k.diary ?? []).slice(-3).reverse();
+  if (!list.length) return '<li class="empty">還沒有寫日記（每天放學後會寫）</li>';
+  return list.map((d) => `<li><time>W${Math.floor(d.day / 5) % 20 + 1} ${WEEKDAYS[d.day % 5].slice(2)}</time>${esc(rewriteNames(d.text, app.world))}</li>`).join('');
+}
+
+function refreshItems() {
+  document.querySelectorAll<HTMLButtonElement>('[data-item]').forEach((b) => b.classList.toggle('on', b.dataset.item === app.placing));
+  $('#btn-items').classList.toggle('on', !$('#itembar').hidden);
+}
+
+let reportIdx = -1;
+function renderReport() {
+  const box = $('#report');
+  const list = app.world.reports;
+  box.hidden = false;
+  if (!list.length) {
+    box.innerHTML = `<header><h3>六丙週報</h3><button id="rp-close">✕</button></header><p class="muted">第一份週報會在這週五放學後出爐。</p>`;
+    return;
+  }
+  reportIdx = Math.max(0, Math.min(list.length - 1, reportIdx));
+  const r: Report = list[reportIdx];
+  const w = app.world;
+  const items = r.items.map((it) => `<li${it.who[0] ? ` data-kid="${it.who[0]}"` : ''}><span class="rp-icon">${it.icon}</span><div><b>${esc(it.title)}</b><p>${esc(rewriteNames(it.text, w))}</p></div></li>`).join('');
+  box.innerHTML = `
+    <header><button id="rp-prev" ${reportIdx === 0 ? 'disabled' : ''}>‹</button><h3>六丙週報・第${r.semester > 1 ? `${r.semester}學期 ` : ''}${r.semWeek}週</h3><button id="rp-next" ${reportIdx >= list.length - 1 ? 'disabled' : ''}>›</button><button id="rp-close">✕</button></header>
+    <p class="rp-head">📰 ${esc(rewriteNames(r.headline, w))}</p>
+    <ol class="rp-list">${items}</ol>
+    <p class="muted">點一個項目可以直接看那位學生。</p>`;
 }
 
 function renderGradebook() {

@@ -1,4 +1,5 @@
 import { School } from './school/world';
+import type { ItemKind } from './school/items';
 
 /** 畫面層和介面層共用的狀態 */
 export interface Manifest {
@@ -17,6 +18,8 @@ class App {
   speed = 1;
   paused = false;
   showNames = true;
+  /** 正在放道具 */
+  placing: ItemKind | null = null;
   private listeners: Record<string, ((arg?: unknown) => void)[]> = {};
 
   on(ev: string, fn: (arg?: unknown) => void) {
