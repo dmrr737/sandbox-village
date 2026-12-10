@@ -210,6 +210,69 @@ for key, rel in {'s_court': 'Basketball_Court_5', 's_soccer': 'Soccer_Court_1', 
     im = load(ext, cand[0] if cand else (_ for _ in ()).throw(KeyError(rel)))
     manifest['objects'][key] = {'file': save(im, f'obj/{key}.png'), 'w': im.width, 'h': im.height}
 
+# ---------- 科任教室家具 ----------
+TSS = '1_Interiors/16x16/Theme_Sorter_Singles/'
+def single(folder, prefix, num):
+    cand = [n for n in int_names if n.startswith(TSS + folder + '/') and re.search(rf'_{num}\.png$', n)]
+    return load(inte, cand[0])
+
+def stretch(im, w, h, l=3, r=3, t=3, b=10):
+    """九宮格拉長：四邊保留，中間重複"""
+    a = np.array(im)
+    H, W = a.shape[:2]
+    cols = list(range(l)) + [l + (i % (W - l - r)) for i in range(w - l - r)] + list(range(W - r, W))
+    rows = list(range(t)) + [t + (i % (H - t - b)) for i in range(h - t - b)] + list(range(H - b, H))
+    return Image.fromarray(a[np.ix_(rows, cols)])
+
+def recolor_wood(im):
+    """把綠色桌面換成木頭色"""
+    a = np.array(im).astype(float)
+    rgb = a[..., :3]
+    green = (rgb[..., 1] > rgb[..., 0] + 15) & (rgb[..., 1] >= rgb[..., 2]) & (a[..., 3] > 0)
+    lum = rgb.mean(-1) / 255
+    wood = np.stack([255 * (0.55 + lum * 0.9), 255 * (0.35 + lum * 0.75), 255 * (0.18 + lum * 0.45)], -1).clip(0, 255)
+    rgb[green] = wood[green]
+    return Image.fromarray(a.astype(np.uint8))
+
+from PIL import ImageDraw
+def draw_table(w, h, top, mon=False):
+    """畫一張乾淨的長方形桌（俯視）：桌面、前緣、桌腳"""
+    im = Image.new('RGBA', (w, h)); d = ImageDraw.Draw(im)
+    ol = (43, 40, 58, 255)
+    hi = tuple(min(255, c + 28) for c in top) + (255,)
+    sh = tuple(int(c * 0.72) for c in top) + (255,)
+    leg = (88, 84, 104, 255)
+    legh = 5
+    th = h - legh  # 桌面加前緣的高度
+    for lx in ([1, w - 4] + ([w // 2 - 1] if w > 64 else [])):
+        d.rectangle([lx, th - 1, lx + 2, h - 1], fill=leg); d.line([lx, h - 1, lx + 2, h - 1], fill=ol)
+    d.rectangle([0, 0, w - 1, th - 1], fill=ol)
+    d.rectangle([1, 1, w - 2, th - 5], fill=top + (255,))
+    d.line([2, 1, w - 3, 1], fill=hi)
+    d.rectangle([1, th - 4, w - 2, th - 2], fill=sh)
+    if mon:
+        big = Image.new('RGBA', (w, h + 8)); big.paste(im, (0, 8)); im = big; d = ImageDraw.Draw(im)
+        mx = w // 2 - 8
+        d.rectangle([mx + 6, 9, mx + 9, 12], fill=(70, 70, 82, 255))
+        d.rectangle([mx, 0, mx + 15, 10], fill=ol)
+        d.rectangle([mx + 1, 1, mx + 14, 9], fill=(70, 150, 210, 255))
+        d.line([mx + 2, 2, mx + 7, 2], fill=(170, 220, 250, 255))
+        d.rectangle([mx + 3, 14, mx + 12, 15], fill=(220, 220, 228, 255))
+    return im
+
+GREEN, WOOD = (63, 122, 104), (222, 160, 88)
+for key, (w, h, col) in {'c_lab': (32, 48, GREEN), 'c_lab_h': (48, 32, GREEN), 'c_long6': (96, 24, GREEN),
+                         'c_table': (32, 48, WOOD), 'c_long2': (32, 24, WOOD), 'c_long7': (112, 24, WOOD)}.items():
+    manifest['objects'][key] = {'file': save(draw_table(w, h, col), f'obj/{key}.png'), 'w': w, 'h': h}
+manifest['objects']['c_counter'] = {'file': save(draw_table(112, 24, WOOD, mon=True), 'obj/c_counter.png'), 'w': 112, 'h': 32}
+for key, (folder, num) in {'c_stool': ('7_Art_Singles', 30), 'c_bonsai': ('7_Art_Singles', 21), 'c_easel': ('7_Art_Singles', 38),
+                           'c_easel2': ('7_Art_Singles', 35), 'c_plant': ('2_Living_Room_Singles', 13), 'c_plant_s': ('2_Living_Room_Singles', 17),
+                           'c_sofa': ('2_Living_Room_Singles', 3), 'c_smalltable': ('2_Living_Room_Singles', 45),
+                           'c_cart': ('19_Hospital_SIngles', 62), 'c_bookshelf': ('5_Classroom_and_Library_Singles', 43),
+                           'c_cabinet': ('2_Living_Room_Singles', 38)}.items():
+    im = single(folder, '', num)
+    manifest['objects'][key] = {'file': save(im, f'obj/{key}.png'), 'w': im.width, 'h': im.height}
+
 alt = load(inte, '3_Animated_objects/16x16/spritesheets/animated_blood_altar.png')
 manifest['objects']['altar'] = {'file': save(alt, 'obj/altar.png'), 'w': 48, 'h': 64, 'frames': alt.width // 48}
 

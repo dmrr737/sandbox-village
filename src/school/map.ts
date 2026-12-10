@@ -4,7 +4,7 @@ import type { Pt } from '../sim/path';
 /** 地面種類 */
 export const enum Ground { Grass = 0, Wood = 1, Corridor = 2, WallTop = 3, WallFace = 4, Window = 5, Dirt = 6 }
 
-export type Area = 'classroom' | 'corridor' | 'playground' | 'outside';
+export type Area = 'classroom' | 'room' | 'corridor' | 'playground' | 'outside';
 
 export interface PropDef {
   sprite: string;
@@ -28,7 +28,14 @@ export interface SchoolMap {
   grassVar: Uint8Array;
   props: Prop[];
   /** 座號 → 座位（小人站的位置） */
-  seats: Record<string, Pt>;
+  seats: Record<string, Seat>;
+  rooms: Record<RoomId, Room>;
+  /** 科任老師的辦公室方向（走廊盡頭） */
+  office: Pt;
+  /** 體育課老師站的位置 */
+  peFront: Pt;
+  /** 隔壁班（走廊另一頭，地圖外） */
+  nextClass: Pt;
   teacherDesk: Pt;
   teacherFront: Pt;
   lunchTable: Pt;
@@ -70,7 +77,41 @@ export const PROPS: Record<string, PropDef> = {
   flower_w: P('sv_flower_white', 1, 1, '花', undefined, true),
   flower_b: P('sv_flower_blue', 1, 1, '花', undefined, true),
   bush: P('sv_bush', 1, 1, '灌木', [0, 0, 1, 1]),
+  shelf: P('c_shelf', 2, 3, '櫃子', [0, 2, 2, 1]),
+  lab: P('c_lab', 2, 3, '實驗桌', [0, 0, 2, 3]),
+  lab_h: P('c_lab_h', 3, 2, '實驗桌', [0, 0, 3, 2]),
+  long6: P('c_long6', 6, 2, '長桌', [0, 1, 6, 1]),
+  table: P('c_table', 2, 3, '長方形桌', [0, 0, 2, 3]),
+  long2: P('c_long2', 2, 2, '長桌', [0, 1, 2, 1]),
+  counter: P('c_counter', 7, 2, '老師的桌子', [0, 1, 7, 1]),
+  sofa: P('c_sofa', 2, 2, '沙發', [0, 1, 2, 1]),
+  smalltable: P('c_smalltable', 1, 2, '小桌子', [0, 1, 1, 1]),
+  cart: P('c_cart', 1, 3, '平板推車', [0, 2, 1, 1]),
+  bookshelf: P('c_bookshelf', 2, 3, '書架', [0, 2, 2, 1]),
+  cabinet: P('c_cabinet', 2, 3, '櫃子', [0, 2, 2, 1]),
+  plant: P('c_plant', 2, 3, '盆栽', [0, 2, 2, 1]),
+  plant_s: P('c_plant_s', 1, 3, '盆栽', [0, 2, 1, 1]),
+  bonsai: P('c_bonsai', 1, 2, '盆栽', [0, 1, 1, 1]),
+  easel: P('c_easel', 1, 2, '畫架', [0, 1, 1, 1]),
+  easel2: P('c_easel2', 1, 2, '畫架', [0, 1, 1, 1]),
 };
+
+/** 座位：face 0 右、1 上、2 左、3 下；stool 坐圓凳，否則是有椅背的椅子 */
+export interface Seat extends Pt { face: 0 | 1 | 2 | 3; stool?: boolean }
+
+export type RoomId = 'home' | 'sci' | 'eng' | 'art' | 'local';
+export interface Room {
+  id: RoomId;
+  name: string;
+  /** 地板範圍 */
+  x0: number; y0: number; x1: number; y1: number;
+  /** 老師上課站的地方 */
+  front: Pt;
+  /** 固定座位 */
+  seats?: Record<string, Seat>;
+  /** 隨機亂坐的位子 */
+  free?: Seat[];
+}
 
 /** 座位表（前排在上，左邊靠窗） */
 export const SEAT_CHART: string[][] = [
@@ -80,64 +121,151 @@ export const SEAT_CHART: string[][] = [
   ['04', '13', '14', '11', '15'],
 ];
 
-const W = 46;
-const H = 44;
+/** 原本校舍往下移的格數（上面加了科任教室） */
+export const OY = 23;
+const W = 82;
+const H = 44 + OY;
+
+const SCI = { x0: 0, y0: 5, x1: 21, y1: 22 };
+const ENG = { x0: 25, y0: 0, x1: 46, y1: 19 };
+const ART = { x0: 48, y0: 0, x1: 63, y1: 19 };
+const LOCAL = { x0: 65, y0: 0, x1: 80, y1: 19 };
 
 export function buildSchool(): SchoolMap {
   const ground = new Uint8Array(W * H);
   const set = (x: number, y: number, g: Ground) => { if (x >= 0 && y >= 0 && x < W && y < H) ground[y * W + x] = g; };
   const fill = (x0: number, y0: number, x1: number, y1: number, g: Ground) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, g); };
+  /** 一間教室：上牆、牆面、地板、左右牆（含窗）、下牆 */
+  const room = (r: { x0: number; y0: number; x1: number; y1: number }, floor: Ground, winL: number[], winR: number[]) => {
+    fill(r.x0, r.y0, r.x1, r.y0, Ground.WallTop);
+    fill(r.x0 + 1, r.y0 + 1, r.x1 - 1, r.y0 + 2, Ground.WallFace);
+    fill(r.x0 + 1, r.y0 + 3, r.x1 - 1, r.y1 - 1, floor);
+    for (let y = r.y0 + 1; y < r.y1; y++) { set(r.x0, y, Ground.WallTop); set(r.x1, y, Ground.WallTop); }
+    fill(r.x0, r.y1, r.x1, r.y1, Ground.WallTop);
+    for (const y of winL) set(r.x0, r.y0 + y, Ground.Window);
+    for (const y of winR) set(r.x1, r.y0 + y, Ground.Window);
+  };
 
-  // 教室：x 0~21、y 0~17
-  fill(0, 0, 21, 0, Ground.WallTop);
-  fill(1, 1, 20, 2, Ground.WallFace);
-  fill(1, 3, 20, 16, Ground.Wood);
-  for (let y = 1; y <= 16; y++) { set(0, y, Ground.WallTop); set(21, y, Ground.WallTop); }
-  for (const y of [4, 5, 7, 8, 10, 11, 13, 14]) { set(0, y, Ground.Window); set(21, y, Ground.Window); }
-  fill(0, 17, 40, 17, Ground.WallTop);
-  set(18, 17, Ground.Wood); set(19, 17, Ground.Wood); // 教室門
-  // 走廊：y 18~20
-  fill(0, 18, 39, 20, Ground.Corridor);
-  set(40, 17, Ground.WallTop); for (let y = 18; y <= 21; y++) set(40, y, Ground.WallTop);
+  // 六年丙班：x 0~21、y OY~OY+17
+  fill(0, OY, 21, OY, Ground.WallTop);
+  fill(1, OY + 1, 20, OY + 2, Ground.WallFace);
+  fill(1, OY + 3, 20, OY + 16, Ground.Wood);
+  for (let y = OY + 1; y <= OY + 16; y++) { set(0, y, Ground.WallTop); set(21, y, Ground.WallTop); }
+  for (const y of [4, 5, 7, 8, 10, 11, 13, 14]) { set(0, OY + y, Ground.Window); set(21, OY + y, Ground.Window); }
+  fill(0, OY + 17, 40, OY + 17, Ground.WallTop);
+  set(18, OY + 17, Ground.Wood); set(19, OY + 17, Ground.Wood); // 教室門
+  // 走廊
+  fill(0, OY + 18, 39, OY + 20, Ground.Corridor);
+  set(40, OY + 17, Ground.WallTop); for (let y = OY + 18; y <= OY + 21; y++) set(40, y, Ground.WallTop);
+
+  // 科任教室
+  room(SCI, Ground.Corridor, [4, 5, 9, 10, 13, 14], [9, 10]);
+  set(SCI.x1, 11, Ground.Corridor); set(SCI.x1, 12, Ground.Corridor); // 自然教室前門
+  set(SCI.x1, 18, Ground.Corridor); set(SCI.x1, 19, Ground.Corridor); // 後門
+  room(ENG, Ground.Wood, [5, 6, 9, 10, 13, 14], [5, 6, 9, 10, 13, 14]);
+  set(43, ENG.y1, Ground.Wood); set(44, ENG.y1, Ground.Wood);
+  room(ART, Ground.Wood, [5, 6, 9, 10, 13, 14], [5, 6, 9, 10, 13, 14]);
+  set(61, ART.y1, Ground.Wood); set(62, ART.y1, Ground.Wood);
+  room(LOCAL, Ground.Wood, [5, 6, 9, 10, 13, 14], [5, 6, 9, 10, 13, 14]);
+  set(78, LOCAL.y1, Ground.Wood); set(79, LOCAL.y1, Ground.Wood);
+  // 科任教室走廊：自然教室旁往下接到一樓走廊，往右接到英語、美勞、本土教室
+  fill(22, 9, 24, OY + 20, Ground.Corridor);
+  fill(22, 20, 80, 22, Ground.Corridor);
 
   const VW = W + 1;
   const dirt = new Uint8Array(VW * (H + 1));
   const paint = (x0: number, y0: number, x1: number, y1: number) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) dirt[y * VW + x] = 1; };
-  paint(24, 22, 28, 44); // 校門到走廊
-  paint(28, 29, 31, 31); // 往足球場
+  paint(24, OY + 22, 28, OY + 44); // 校門到走廊
+  paint(28, OY + 29, 31, OY + 31); // 往足球場
 
   const props: Prop[] = [];
   const add = (key: string, x: number, y: number) => props.push({ id: props.length + 1, key, x, y, def: PROPS[key] });
 
-  // 教室佈置
-  add('board', 6, 1); add('board', 8, 1); add('board', 10, 1);
-  add('map', 2, 1); add('cork', 13, 1); add('chart', 4, 1);
-  for (let i = 0; i < 6; i++) add('locker', 15 + i, 3);
-  add('lunch', 16, 8);
-  add('teacher_desk', 17, 12);
-  add('globe', 20, 9);
-  const seats: Record<string, Pt> = {};
+  // 六年丙班
+  add('board', 6, OY + 1); add('board', 8, OY + 1); add('board', 10, OY + 1);
+  add('map', 2, OY + 1); add('cork', 13, OY + 1); add('chart', 4, OY + 1);
+  for (let i = 0; i < 6; i++) add('locker', 15 + i, OY + 3);
+  add('lunch', 16, OY + 8);
+  add('teacher_desk', 17, OY + 12);
+  add('globe', 20, OY + 9);
+  const seats: Record<string, Seat> = {};
   SEAT_CHART.forEach((row, r) => row.forEach((no, c) => {
-    const x = 3 + c * 2, y = 4 + r * 3;
+    const x = 3 + c * 2, y = OY + 4 + r * 3;
     if (!no) return; // 中間的空位不擺桌子
     add('desk', x, y);
-    seats[no] = { x: x + 0.5, y: y + 2.55 };
+    seats[no] = { x: x + 0.5, y: y + 2.55, face: 1 };
   }));
 
+  // ---------- 自然教室（在六年丙班上面） ----------
+  const S = (x: number, y: number, face: Seat['face']): Seat => ({ x, y, face, stool: face !== 1 });
+  add('chart', 4, 6); add('board', 8, 6); add('board', 10, 6); add('board', 12, 6); add('cork', 15, 6);
+  add('teacher_desk', 2, 8);
+  add('long6', 8, 9);
+  add('lab', 3, 13); add('lab', 9, 13); add('lab', 15, 13);
+  add('lab', 3, 17); add('lab', 9, 17); add('lab_h', 15, 17);
+  add('shelf', 18, 6);
+  const sciSeats: Record<string, Seat> = {
+    '17': S(12.5, 11.6, 1),
+    '04': S(2.5, 14.1, 0), '05': S(5.5, 14.1, 2), '08': S(5.5, 15.7, 2),
+    '15': S(10, 12.4, 3), '11': S(8.5, 14.1, 0), '14': S(11.5, 14.1, 2), '13': S(8.5, 15.7, 0), '19': S(11.5, 15.7, 2),
+    '10': S(14.5, 14.1, 0), '18': S(14.5, 15.7, 0), '02': S(17.5, 15.7, 2),
+    '06': S(2.5, 18.1, 0), '20': S(5.5, 18.1, 2), '03': S(2.5, 19.7, 0), '07': S(5.5, 19.7, 2), '09': S(4, 20.7, 1),
+    '01': S(16.5, 16.6, 3), '12': S(15.5, 19.7, 1), '16': S(17.5, 19.7, 1),
+  };
+
+  // ---------- 英語教室 ----------
+  add('shelf', 26, 1); add('shelf', 28, 1);
+  add('board', 33, 1); add('board', 35, 1);
+  add('counter', 38, 5);
+  for (const [x, y] of [[29, 8], [35, 8], [41, 8], [29, 13], [35, 13], [41, 13]]) add('table', x, y);
+  add('long2', 26, 11);
+  add('smalltable', 26, 15); add('cart', 27, 14);
+  add('sofa', 26, 17); add('bookshelf', 28, 16);
+  const engSeats: Record<string, Seat> = {
+    '20': S(39.5, 5.5, 3), '18': S(43.5, 5.5, 3),
+    '05': S(28.5, 9.1, 0), '04': S(31.5, 9.1, 2), '17': S(31.5, 10.7, 2),
+    '07': S(34.5, 9.1, 0), '09': S(37.5, 9.1, 2), '13': S(34.5, 10.7, 0), '11': S(37.5, 10.7, 2),
+    '19': S(40.5, 9.1, 0), '01': S(43.5, 9.1, 2), '14': S(40.5, 10.7, 0), '15': S(43.5, 10.7, 2),
+    '12': S(31.5, 14.1, 2), '10': S(34.5, 14.1, 0), '02': S(37.5, 14.1, 2),
+    '06': S(40.5, 14.1, 0), '16': S(40.5, 15.7, 0), '03': S(43.5, 15.7, 2),
+    '08': S(27, 13.6, 1),
+  };
+
+  // ---------- 美勞、本土教室：桌椅配置相同，學生隨機亂坐 ----------
+  const freeRoom = (ox: number) => {
+    add('teacher_desk', ox + 2, 3);
+    add('board', ox + 7, 1); add('board', ox + 9, 1);
+    const free: Seat[] = [];
+    for (const [x, y] of [[3, 8], [7, 8], [3, 14], [7, 14], [11, 11]]) {
+      add('table', ox + x, y);
+      free.push(S(ox + x - 0.5, y + 1.1, 0), S(ox + x + 2.5, y + 1.1, 2), S(ox + x - 0.5, y + 2.7, 0), S(ox + x + 2.5, y + 2.7, 2));
+    }
+    return free;
+  };
+  const artFree = freeRoom(ART.x0);
+  // 美勞教室：左邊窗戶旁、老師位置左右前方很多盆栽
+  add('bonsai', ART.x0 + 1, 2); add('bonsai', ART.x0 + 4, 2); add('plant_s', ART.x0 + 5, 1);
+  add('plant_s', ART.x0 + 1, 5); add('bonsai', ART.x0 + 1, 11); add('plant_s', ART.x0 + 1, 12); add('bonsai', ART.x0 + 1, 17);
+  add('plant', ART.x0 + 12, 1); add('easel', ART.x0 + 13, 5); add('easel2', ART.x0 + 13, 7);
+  const localFree = freeRoom(LOCAL.x0);
+  add('map', LOCAL.x0 + 12, 1); add('cabinet', LOCAL.x0 + 13, 2);
+
   // 走廊欄杆，留 24~27 當樓梯口
-  add('railing', 0, 21); add('railing', 12, 21); add('railing', 28, 21);
+  add('railing', 0, OY + 21); add('railing', 12, OY + 21); add('railing', 28, OY + 21);
 
   // 操場
-  add('court', 2, 24);
-  add('soccer', 31, 23);
-  add('slide', 17, 33);
-  add('play', 4, 37);
-  add('swing', 18, 24); add('swing', 21, 24);
-  add('arch', 18, 27);
-  add('bench', 14, 36); add('bench', 22, 40); add('bench', 29, 26);
+  add('court', 2, OY + 24);
+  add('soccer', 31, OY + 23);
+  add('slide', 17, OY + 33);
+  add('play', 4, OY + 37);
+  add('swing', 18, OY + 24); add('swing', 21, OY + 24);
+  add('arch', 18, OY + 27);
+  add('bench', 14, OY + 36); add('bench', 22, OY + 40); add('bench', 29, OY + 26);
   // 校舍旁
-  add('flag', 25, 6);
-  add('tower', 33, 1);
+  add('flag', 26, OY + 6);
+  add('tower', 33, OY + 1);
+  // 右邊的校園花園
+  add('bench', 52, 30); add('bench', 60, 38); add('bench', 70, 32); add('bench', 56, 50);
 
   const used = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) if (ground[i] !== Ground.Grass) used[i] = 1;
@@ -145,6 +273,8 @@ export function buildSchool(): SchoolMap {
     if (dirt[y * VW + x] | dirt[y * VW + x + 1] | dirt[(y + 1) * VW + x] | dirt[(y + 1) * VW + x + 1]) used[y * W + x] = 1;
   }
   for (const p of props) for (let y = p.y; y < p.y + p.def.h; y++) for (let x = p.x; x < p.x + p.def.w; x++) if (x < W && y < H) used[y * W + x] = 1;
+  // 科任教室門口留空
+  for (const [x, y] of [[43, 23], [44, 23], [61, 23], [62, 23], [78, 23], [79, 23]]) used[y * W + x] = 1;
 
   // 樹和花：沿著操場與校舍外圍
   const rng = new Rng(6060);
@@ -156,21 +286,23 @@ export function buildSchool(): SchoolMap {
     for (let gx = -1; gx < W; gx += 2) {
       const x = gx + rng.int(-1, 0), y = gy + rng.int(-1, 0);
       const edge = Math.min(x + 1, W - 2 - x, H - 2 - y);
-      const outsideTop = y < 17 && x > 22;
-      const p = edge <= 0 ? 0.95 : edge <= 1 ? 0.5 : outsideTop ? 0.25 : 0.03;
+      const outsideTop = y >= OY && y < OY + 17 && x > 24 && x < 46;
+      const garden = x >= 46 && y >= 23;
+      const top = y < 5;
+      const p = edge <= 0 ? 0.95 : edge <= 1 ? 0.5 : outsideTop ? 0.25 : garden ? 0.16 : top ? 0.5 : 0.03;
       if (!rng.chance(p)) continue;
       const key = rng.pick(['tree0', 'tree1', 'tree2', 'tree3']);
       if (!free(x, y + 1, 2, 2)) continue;
       add(key, x, y);
       for (let xx = x; xx < x + 2; xx++) if (xx >= 0 && xx < W && y + 2 < H && y + 2 >= 0) used[(y + 2) * W + xx] = 1;
     }
-  for (let y = 22; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+  for (let y = OY + 22; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
     if (used[y * W + x] || !rng.chance(0.05)) continue;
     add(rng.pick(['flower_r', 'flower_y', 'flower_w', 'flower_b']), x, y);
     used[y * W + x] = 1;
   }
-  for (let y = 1; y < 17; y++) for (let x = 23; x < W - 1; x++) {
-    if (used[y * W + x] || !rng.chance(0.06)) continue;
+  for (let y = 23; y < H - 1; y++) for (let x = 23; x < W - 1; x++) {
+    if (used[y * W + x] || !rng.chance(y < OY + 17 || x >= 46 ? 0.06 : 0)) continue;
     add(rng.pick(['flower_r', 'flower_y', 'flower_w', 'bush']), x, y);
     used[y * W + x] = 1;
   }
@@ -187,30 +319,58 @@ export function buildSchool(): SchoolMap {
   const grassVar = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) if (rng.chance(0.08)) grassVar[i] = rng.int(1, 8);
 
+  const fl = (r: { x0: number; y0: number; x1: number; y1: number }) => ({ x0: r.x0 + 1, y0: r.y0 + 3, x1: r.x1 - 1, y1: r.y1 - 1 });
+  const rooms: Record<RoomId, Room> = {
+    home: { id: 'home', name: '六年丙班', x0: 1, y0: OY + 3, x1: 20, y1: OY + 16, front: { x: 9, y: OY + 3.6 } },
+    sci: { id: 'sci', name: '自然教室', ...fl(SCI), front: { x: 6.5, y: 9.4 }, seats: sciSeats },
+    eng: { id: 'eng', name: '英語教室', ...fl(ENG), front: { x: 41.5, y: 5.2 }, seats: engSeats },
+    art: { id: 'art', name: '美勞教室', ...fl(ART), front: { x: ART.x0 + 6, y: 5.2 }, free: artFree },
+    local: { id: 'local', name: '本土語教室', ...fl(LOCAL), front: { x: LOCAL.x0 + 6, y: 5.2 }, free: localFree },
+  };
+
   return {
-    w: W, h: H, ground, dirt, walk, grassVar, props, seats,
-    teacherDesk: { x: 17.5, y: 15.6 },
-    teacherFront: { x: 9, y: 3.6 },
-    lunchTable: { x: 17, y: 10.6 },
-    gate: { x: 26, y: 43.5 },
-    door: { x: 19, y: 17.5 },
-    court: { x0: 3, y0: 25, x1: 15, y1: 34 },
-    soccer: { x0: 32, y0: 25, x1: 42, y1: 38 },
+    w: W, h: H, ground, dirt, walk, grassVar, props, seats, rooms,
+    office: { x: 39.5, y: OY + 19.5 },
+    peFront: { x: 9, y: OY + 35.6 },
+    nextClass: { x: 0.5, y: OY + 19.5 },
+    teacherDesk: { x: 17.5, y: OY + 15.6 },
+    teacherFront: { x: 9, y: OY + 3.6 },
+    lunchTable: { x: 17, y: OY + 10.6 },
+    gate: { x: 26, y: OY + 43.5 },
+    door: { x: 19, y: OY + 17.5 },
+    court: { x0: 3, y0: OY + 25, x1: 15, y1: OY + 34 },
+    soccer: { x0: 32, y0: OY + 25, x1: 42, y1: OY + 38 },
     playSpots: [
-      { key: 'slide', p: { x: 19.5, y: 38.5 }, label: '溜滑梯' },
-      { key: 'swing', p: { x: 19, y: 26.5 }, label: '盪鞦韆' },
-      { key: 'swing', p: { x: 22, y: 26.5 }, label: '盪鞦韆' },
-      { key: 'arch', p: { x: 19.5, y: 31.5 }, label: '攀爬架' },
-      { key: 'play', p: { x: 7.5, y: 41.5 }, label: '遊戲器材' },
-      { key: 'bench', p: { x: 15, y: 36.6 }, label: '長椅' },
+      { key: 'slide', p: { x: 19.5, y: OY + 38.5 }, label: '溜滑梯' },
+      { key: 'swing', p: { x: 19, y: OY + 26.5 }, label: '盪鞦韆' },
+      { key: 'swing', p: { x: 22, y: OY + 26.5 }, label: '盪鞦韆' },
+      { key: 'arch', p: { x: 19.5, y: OY + 31.5 }, label: '攀爬架' },
+      { key: 'play', p: { x: 7.5, y: OY + 41.5 }, label: '遊戲器材' },
+      { key: 'bench', p: { x: 15, y: OY + 36.6 }, label: '長椅' },
+      { key: 'bench', p: { x: 53, y: 30.6 }, label: '花園長椅' },
     ],
   };
 }
 
+const inR = (x: number, y: number, r: { x0: number; y0: number; x1: number; y1: number }) => x >= r.x0 && x < r.x1 + 1 && y >= r.y0 && y < r.y1 + 1;
+
+/** 在哪間教室裡（含牆） */
+export function roomAt(x: number, y: number): RoomId | undefined {
+  if (y < OY + 17.5 && y >= OY && x < 21.5) return 'home';
+  if (inR(x, y, SCI)) return 'sci';
+  if (inR(x, y, ENG)) return 'eng';
+  if (inR(x, y, ART)) return 'art';
+  if (inR(x, y, LOCAL)) return 'local';
+  return undefined;
+}
+
 export function areaOf(x: number, y: number): Area {
-  if (y < 17.5 && x < 21.5) return 'classroom';
-  if (y < 21.5 && x < 40.5 && y >= 17.5) return 'corridor';
-  if (y < 17.5) return 'outside';
+  const r = roomAt(x, y);
+  if (r === 'home') return 'classroom';
+  if (r) return 'room';
+  if (y < OY + 21.5 && x < 40.5 && y >= OY + 17.5) return 'corridor';
+  if ((x >= 22 && x < 25 && y >= 9 && y < OY + 21) || (y >= 20 && y < 23 && x >= 22 && x < 81)) return 'corridor';
+  if (y < OY + 17.5) return 'outside';
   return 'playground';
 }
 

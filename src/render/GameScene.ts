@@ -32,6 +32,9 @@ interface View {
   texKey: string;
   lookSig: string;
   animKey: string;
+  side?: 'sit' | 'sleep' | 'down';
+  blanket?: Phaser.GameObjects.Rectangle;
+  sideDir?: number;
 }
 
 /** 體型：身高、胖瘦對應到圖片縮放 */
@@ -73,7 +76,7 @@ export class GameScene extends Phaser.Scene {
   preload() {
     const m = app.manifest;
     for (const k of ['grass', 'dirt', 'floor_wood', 'floor_corridor', 'wall']) this.load.image('tile:' + k, 'assets/' + m.tiles[k]);
-    const used = new Set([...Object.values(PROPS).map((p) => p.sprite), 'c_chair']);
+    const used = new Set([...Object.values(PROPS).map((p) => p.sprite), 'c_chair', 'c_stool']);
     for (const [key, o] of Object.entries(m.objects)) if (used.has(key)) this.load.image('obj:' + key, 'assets/' + o.file);
   }
 
@@ -94,7 +97,7 @@ export class GameScene extends Phaser.Scene {
   private buildWorld() {
     const w = app.world;
     this.worldRef = w;
-    this.views.forEach((v) => { v.sprite.destroy(); v.shadow.destroy(); v.name.destroy(); v.bubble.box.destroy(); v.zzz.destroy(); });
+    this.views.forEach((v) => { v.sprite.destroy(); v.shadow.destroy(); v.name.destroy(); v.bubble.box.destroy(); v.zzz.destroy(); v.blanket?.destroy(); });
     this.views.clear();
     this.propSprites.forEach((o) => o.destroy());
     this.propSprites = [];
@@ -107,14 +110,22 @@ export class GameScene extends Phaser.Scene {
       this.propSprites.push(img);
     }
     // 每個座位擺一張椅子（椅背朝鏡頭），畫在學生前面
-    for (const seat of Object.values(w.map.seats)) {
-      const chair = this.add.image(seat.x * T, seat.y * T + CHAIR_DY, 'obj:c_chair').setOrigin(0.5, 1).setDepth(seat.y * T + 3);
-      this.propSprites.push(chair);
+    const allSeats = [...Object.values(w.map.seats)];
+    for (const r of Object.values(w.map.rooms)) allSeats.push(...Object.values(r.seats ?? {}), ...(r.free ?? []));
+    for (const seat of allSeats) {
+      if (seat.stool) {
+        // 圓凳畫在學生後面
+        const st = this.add.image(seat.x * T, seat.y * T + 2, 'obj:c_stool').setOrigin(0.5, 1).setDepth(seat.y * T - 3);
+        this.propSprites.push(st);
+      } else {
+        const chair = this.add.image(seat.x * T, seat.y * T + CHAIR_DY, 'obj:c_chair').setOrigin(0.5, 1).setDepth(seat.y * T + 3);
+        this.propSprites.push(chair);
+      }
     }
     const cam = this.cameras.main;
     cam.setBounds(0, 0, w.map.w * T, w.map.h * T);
     if (!this.zoomed) { this.zoomed = true; cam.setZoom(Math.max(this.minZoom(), this.scale.width < 700 ? 2 : 3)); }
-    cam.centerOn(11 * T, 9 * T);
+    cam.centerOn(11 * T, (w.map.teacherFront.y + 5.4) * T);
     cam.roundPixels = true;
   }
 
@@ -189,6 +200,9 @@ export class GameScene extends Phaser.Scene {
 
   private animFor(v: View, a: Agent): string {
     const k = v.texKey, d = a.dir;
+    if (v.side === 'down') return this.anim(k, 'idle3', 1, 18, 6, 7);
+    if (v.side === 'sit') return v.sideDir === 2 ? this.anim(k, 'sit2', 4, 6, 6, 5) : this.anim(k, 'sit0', 4, 0, 6, 5);
+    if (v.side === 'sleep') return v.sideDir === 2 ? this.anim(k, 'sitz2', 4, 6, 1, 1) : this.anim(k, 'sitz0', 4, 0, 1, 1);
     switch (a.anim) {
       case 'walk': return this.anim(k, 'walk' + d, 2, d * 6, 6, 10);
       case 'sit': return d === 2 ? this.anim(k, 'sit2', 4, 6, 6, 5) : this.anim(k, 'sit0', 4, 0, 6, 5);
@@ -333,9 +347,13 @@ export class GameScene extends Phaser.Scene {
     const x = a.x * T, y = a.y * T, lift = z * T;
     const [sx, sy] = bodyScale(a);
     const kid = a as Kid;
-    const seat = kid.no ? app.world.map.seats[kid.no] : undefined;
-    const sitting = !!seat && (a.anim === 'desk' || a.anim === 'deskSleep') && Math.abs(a.x - seat.x) < 0.3 && Math.abs(a.y - seat.y) < 0.3;
-    const sit = sitting ? SIT_DY : 0;
+    const seat = kid.no ? app.world.seatOf(kid) : undefined;
+    const sitting = !!seat && (a.anim === 'desk' || a.anim === 'deskSleep' || a.anim === 'phone') && Math.abs(a.x - seat.x) < 0.3 && Math.abs(a.y - seat.y) < 0.3;
+    // 坐在桌子側邊（實驗桌）：用側坐的動作
+    const side = sitting && (seat!.face === 0 || seat!.face === 2);
+    const sit = sitting && !side ? (seat!.face === 3 ? 9 : SIT_DY) : 0;
+    v.side = side ? (a.anim === 'deskSleep' ? 'sleep' : 'sit') : sitting && seat!.face === 3 && a.anim !== 'phone' ? 'down' : undefined;
+    v.sideDir = seat?.face ?? 0;
     v.sprite.setPosition(x, y - lift + sit).setScale(sx, sy);
     v.sprite.setDepth(y + (a.state === 'held' || a.state === 'flying' ? 1e5 : 0));
     v.sprite.setAngle(a.state === 'down' ? 90 : 0);
@@ -350,7 +368,11 @@ export class GameScene extends Phaser.Scene {
       this.setBubble(v.bubble, label, a.bubble.text, a.id.startsWith('T'));
       bubbles.push({ b: v.bubble, ax: x, ay: headY - 1, depth: y });
     } else v.bubble.box.setVisible(false);
-    const sleeping = a.anim === 'deskSleep';
+    // 12 午休蓋的棉被
+    const onFloor = kid.no !== undefined && kid.task?.kind === 'floorNap' && kid.task.phase === 'do';
+    if (onFloor && !v.blanket) v.blanket = this.add.rectangle(0, 0, 13, 11, 0x8fb8e8).setStrokeStyle(1, 0x3d5a80).setOrigin(0.5, 1);
+    if (v.blanket) { v.blanket.setVisible(onFloor); if (onFloor) v.blanket.setPosition(x, y + 1).setDepth(y + 1); }
+    const sleeping = a.anim === 'deskSleep' || (a.anim === 'sleep' && (a as Kid).no !== undefined);
     v.zzz.setVisible(sleeping && !a.bubble);
     if (sleeping) v.zzz.setPosition(x + 3, headY + 3 + Math.sin(this.time.now / 400) * 1.5).setDepth(2e6 + y + 1);
   }

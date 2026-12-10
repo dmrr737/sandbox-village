@@ -515,6 +515,96 @@
    "w": 16,
    "h": 16
   },
+  "c_lab": {
+   "file": "obj/c_lab.png",
+   "w": 32,
+   "h": 48
+  },
+  "c_lab_h": {
+   "file": "obj/c_lab_h.png",
+   "w": 48,
+   "h": 32
+  },
+  "c_long6": {
+   "file": "obj/c_long6.png",
+   "w": 96,
+   "h": 24
+  },
+  "c_table": {
+   "file": "obj/c_table.png",
+   "w": 32,
+   "h": 48
+  },
+  "c_long2": {
+   "file": "obj/c_long2.png",
+   "w": 32,
+   "h": 24
+  },
+  "c_long7": {
+   "file": "obj/c_long7.png",
+   "w": 112,
+   "h": 24
+  },
+  "c_counter": {
+   "file": "obj/c_counter.png",
+   "w": 112,
+   "h": 32
+  },
+  "c_stool": {
+   "file": "obj/c_stool.png",
+   "w": 16,
+   "h": 32
+  },
+  "c_bonsai": {
+   "file": "obj/c_bonsai.png",
+   "w": 16,
+   "h": 32
+  },
+  "c_easel": {
+   "file": "obj/c_easel.png",
+   "w": 16,
+   "h": 32
+  },
+  "c_easel2": {
+   "file": "obj/c_easel2.png",
+   "w": 16,
+   "h": 32
+  },
+  "c_plant": {
+   "file": "obj/c_plant.png",
+   "w": 32,
+   "h": 48
+  },
+  "c_plant_s": {
+   "file": "obj/c_plant_s.png",
+   "w": 16,
+   "h": 48
+  },
+  "c_sofa": {
+   "file": "obj/c_sofa.png",
+   "w": 32,
+   "h": 32
+  },
+  "c_smalltable": {
+   "file": "obj/c_smalltable.png",
+   "w": 16,
+   "h": 32
+  },
+  "c_cart": {
+   "file": "obj/c_cart.png",
+   "w": 16,
+   "h": 48
+  },
+  "c_bookshelf": {
+   "file": "obj/c_bookshelf.png",
+   "w": 32,
+   "h": 48
+  },
+  "c_cabinet": {
+   "file": "obj/c_cabinet.png",
+   "w": 32,
+   "h": 48
+  },
   "altar": {
    "file": "obj/altar.png",
    "w": 48,
