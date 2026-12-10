@@ -38,6 +38,7 @@ export const TEACHERS: TeacherProfile[] = [
   { id: 'T:美勞', name: '美勞老師', subjects: ['美勞'], sex: 'F', skin: 'light', height: '矮', build: '瘦', like: -4, misbehave: 2.2, sleep: 2, detect: 0.7, harsh: 0.8, interact: 0.4, events: { rowdy: 0.05 } },
   { id: 'T:本土', name: '本土老師', subjects: ['本土'], sex: 'F', skin: 'light', height: '矮', build: '瘦', like: -5, misbehave: 2.2, sleep: 2.2, detect: 0.7, harsh: 0.8, interact: 0.4, events: { rowdy: 0.06 }, haters: { '17': 1 } },
   { id: 'T:體育', name: '體育老師', subjects: ['體育'], sex: 'M', skin: 'dark', height: '高', build: '壯', like: 2, misbehave: 0.1, sleep: 0.1, detect: 1.6, harsh: 1.6, interact: 0.5, events: {}, scoldKey: 'scoldLoud' },
+  { id: 'T:手球', name: '手球教練', subjects: [], sex: 'F', skin: 'light', height: '高', build: '瘦', like: 0, misbehave: 1, sleep: 1, detect: 1, harsh: 1, interact: 0, events: {} },
   { id: 'T:資訊', name: '資訊老師', subjects: ['資訊'], sex: 'F', skin: 'light', height: '中', build: '瘦', like: 4, misbehave: 0.7, sleep: 0.5, detect: 0.9, harsh: 0.8, interact: 0.3, events: { screen: 0.035 } },
 ];
 

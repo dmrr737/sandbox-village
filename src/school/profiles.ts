@@ -40,7 +40,7 @@ export interface Profile {
 export const PROFILES: Record<string, Profile> = {
   '01': { cls: { leaveSeat: 0.08, shout: 0.07 }, brk: { sport: 2, roughhouse: 0.3, chat: 0.4, playground: 0.3, tease: 0.15 }, teases: ['13'], partners: ['16', '17', '04', '07'], obey: 0.35 },
   '02': { cls: { chat: { with: ['03', '17'], p: 0.14 } }, brk: { sport: 2, chat: 0.6, playground: 0.2 }, partners: ['03', '17', '06', '09', '16'], obey: 0.6 },
-  '03': { cls: { sleepAfternoon: 0.12 }, brk: { switch: 1, chat: 0.7, playground: 0.3 }, cryFrom: 'any', partners: ['02', '04', '06', '09', '12', '16', '17'], obey: 0.8 },
+  '03': { cls: { sleepAfternoon: 0.12 }, brk: { switch: 1, chat: 0.7, playground: 0.3, teacher: 0.12 }, cryFrom: 'any', partners: ['02', '04', '06', '09', '12', '16', '17'], obey: 0.8 },
   '04': { cls: {}, brk: { roughhouse: 0.8, sport: 0.25, chat: 0.6, playground: 0.3 }, roughhouse: ['08'], partners: ['08', '05', '03', '06', '09'], obey: 0.8 },
   '05': { cls: { spaceOut: 0.1 }, brk: { roughhouse: 0.6, sport: 0.3, chat: 0.5, playground: 0.4 }, roughhouse: ['08'], partners: ['04', '06', '08', '01'], late: true, obey: 0.55 },
   '06': { cls: {}, brk: { homework: 0.7, sport: 1.6, chat: 0.4 }, cryFrom: ['07'], partners: ['03', '04', '05', '09', '16', '17'], obey: 0.75 },
