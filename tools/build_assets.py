@@ -264,6 +264,33 @@ GREEN, WOOD = (63, 122, 104), (222, 160, 88)
 for key, (w, h, col) in {'c_lab': (32, 48, GREEN), 'c_lab_h': (48, 32, GREEN), 'c_long6': (96, 24, GREEN),
                          'c_table': (32, 48, WOOD), 'c_long2': (32, 24, WOOD), 'c_long7': (112, 24, WOOD)}.items():
     manifest['objects'][key] = {'file': save(draw_table(w, h, col), f'obj/{key}.png'), 'w': w, 'h': h}
+def draw_lunch():
+    """配膳桌：鋪白布的長桌，上面放鐵餐桶和鐵碗"""
+    w, h = 48, 40
+    im = draw_table(w, 30, (236, 236, 228))
+    big = Image.new('RGBA', (w, h)); big.paste(im, (0, h - 30)); im = big; d = ImageDraw.Draw(im)
+    ol = (43, 40, 58, 255)
+    steel, light, dark = (176, 184, 196, 255), (226, 232, 240, 255), (118, 126, 140, 255)
+    def bucket(x, y, bw=12, bh=13):
+        d.rectangle([x, y + 3, x + bw - 1, y + bh - 1], fill=ol)
+        d.rectangle([x + 1, y + 3, x + bw - 2, y + bh - 2], fill=steel)
+        d.line([x + 2, y + 4, x + 2, y + bh - 3], fill=light)
+        d.line([x + bw - 3, y + 4, x + bw - 3, y + bh - 3], fill=dark)
+        d.ellipse([x, y, x + bw - 1, y + 6], fill=ol)
+        d.ellipse([x + 1, y + 1, x + bw - 2, y + 5], fill=light)
+        d.ellipse([x + 3, y + 2, x + bw - 4, y + 4], fill=(205, 140, 70, 255))  # 咖哩
+        d.line([x - 1, y + 5, x - 1, y + 7], fill=ol); d.line([x + bw, y + 5, x + bw, y + 7], fill=ol)
+    def bowl(x, y, food):
+        d.ellipse([x, y, x + 9, y + 6], fill=ol)
+        d.ellipse([x + 1, y + 1, x + 8, y + 5], fill=steel)
+        d.ellipse([x + 2, y + 1, x + 7, y + 3], fill=food)
+        d.point([x + 2, y + 4], fill=light)
+    bucket(3, 6); bucket(17, 6)
+    bowl(31, 10, (120, 180, 80, 255)); bowl(37, 16, (240, 200, 90, 255)); bowl(30, 19, (200, 90, 70, 255))
+    # 湯勺
+    d.line([14, 22, 20, 16], fill=dark); d.ellipse([12, 21, 16, 25], fill=steel)
+    return im
+manifest['objects']['c_serve'] = {'file': save(draw_lunch(), 'obj/c_serve.png'), 'w': 48, 'h': 40}
 manifest['objects']['c_pcdesk'] = {'file': save(draw_table(32, 16, WOOD, mon=True), 'obj/c_pcdesk.png'), 'w': 32, 'h': 24}
 manifest['objects']['c_counter'] = {'file': save(draw_table(112, 24, WOOD, mon=True), 'obj/c_counter.png'), 'w': 112, 'h': 32}
 for key, (folder, num) in {'c_stool': ('7_Art_Singles', 30), 'c_bonsai': ('7_Art_Singles', 21), 'c_easel': ('7_Art_Singles', 38),

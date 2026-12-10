@@ -545,6 +545,11 @@
    "w": 112,
    "h": 24
   },
+  "c_serve": {
+   "file": "obj/c_serve.png",
+   "w": 48,
+   "h": 40
+  },
   "c_pcdesk": {
    "file": "obj/c_pcdesk.png",
    "w": 32,

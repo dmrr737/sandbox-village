@@ -322,6 +322,10 @@ export class GameScene extends Phaser.Scene {
     for (const k of w.kids) this.drawAgent(k, k.name ?? k.no + '號', bubbles);
     this.drawAgent(w.teacher, '導師', bubbles);
     for (const st of w.staff) this.drawAgent(st, w.teacherName(st), bubbles);
+    for (const v of w.visitors) this.drawAgent(v, w.teacherName(v), bubbles);
+    // 已經離開的人（家長）不要留在畫面上
+    const ids = new Set([...w.kids, w.teacher, ...w.staff, ...w.visitors].map((a) => a.id));
+    for (const [id, v] of this.views) if (!ids.has(id)) { v.sprite.setVisible(false); v.shadow.setVisible(false); v.name.setVisible(false); v.bubble.box.setVisible(false); v.zzz.setVisible(false); v.blanket?.setVisible(false); }
     this.layoutBubbles(bubbles);
     this.drawEffects(w);
     const sel = app.selected ? w.kid(app.selected) : undefined;

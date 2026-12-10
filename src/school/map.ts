@@ -110,6 +110,7 @@ export const PROPS: Record<string, PropDef> = {
   trash: P('c_trash', 1, 2, '垃圾桶', [0, 1, 1, 1]),
   recycle: P('c_recycle', 1, 2, '回收桶', [0, 1, 1, 1]),
   pcdesk: P('c_pcdesk', 2, 2, '廣播電腦', [0, 1, 2, 1]),
+  serve: P('c_serve', 3, 3, '配膳桌', [0, 2, 3, 1]),
 };
 
 /** 座位：face 0 右、1 上、2 左、3 下；stool 坐圓凳，否則是有椅背的椅子 */
@@ -211,7 +212,7 @@ export function buildSchool(): SchoolMap {
   for (let i = 0; i < 6; i++) add('locker', 13 + i, OY + 3);
   // 右上角的門通到自然教室
   for (let y = OY - 1; y <= OY + 2; y++) { set(19, y, Ground.Wood); set(20, y, Ground.Wood); }
-  add('lunch', 16, OY + 8);
+  add('serve', 15, OY + 7);
   add('teacher_desk', 17, OY + 12);
   add('globe', 20, OY + 9);
   const seats: Record<string, Seat> = {};
@@ -299,7 +300,7 @@ export function buildSchool(): SchoolMap {
   add('trash', 22, OY + 22); add('recycle', 23, OY + 22);
   // 辦公室
   add('cabinet', 50, 24); add('plant', 64, 24); add('sofa', 50, 34); add('bookshelf', 54, 24);
-  const officeDesks: [number, number][] = [[52, 27], [55, 27], [58, 27], [61, 27], [64, 28], [52, 32], [55, 32], [58, 32], [61, 32]];
+  const officeDesks: [number, number][] = [[52, 27], [55, 27], [58, 27], [61, 27], [64, 28], [52, 32], [55, 32], [58, 32], [61, 32], [50, 28]];
   for (const [x, y] of officeDesks) add('teacher_desk', x, y);
   add('pcdesk', 64, 33);
 
