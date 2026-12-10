@@ -2,7 +2,7 @@
 
 export type BreakAct =
   | 'sport' | 'playground' | 'chat' | 'corridor' | 'read' | 'chess' | 'violin' | 'slime' | 'switch'
-  | 'homework' | 'quiet' | 'nap' | 'teacher' | 'care' | 'roughhouse' | 'tease' | 'snack' | 'question' | 'nextClass';
+  | 'homework' | 'quiet' | 'nap' | 'teacher' | 'care' | 'roughhouse' | 'tease' | 'snack' | 'question' | 'nextClass' | 'toilet' | 'water' | 'chores';
 
 export interface Profile {
   /** 上課時的小動作，數字是每次檢查的機率 */
@@ -42,7 +42,7 @@ export const PROFILES: Record<string, Profile> = {
   '02': { cls: { chat: { with: ['03', '17'], p: 0.14 } }, brk: { sport: 2, chat: 0.6, playground: 0.2 }, partners: ['03', '17', '06', '09', '16'], obey: 0.6 },
   '03': { cls: { sleepAfternoon: 0.12 }, brk: { switch: 1, chat: 0.7, playground: 0.3, teacher: 0.12 }, cryFrom: 'any', partners: ['02', '04', '06', '09', '12', '16', '17'], obey: 0.8 },
   '04': { cls: {}, brk: { roughhouse: 0.8, sport: 0.25, chat: 0.6, playground: 0.3 }, roughhouse: ['08'], partners: ['08', '05', '03', '06', '09'], obey: 0.8 },
-  '05': { cls: { spaceOut: 0.1 }, brk: { roughhouse: 0.6, sport: 0.3, chat: 0.5, playground: 0.4 }, roughhouse: ['08'], partners: ['04', '06', '08', '01'], late: true, obey: 0.55 },
+  '05': { cls: { spaceOut: 0.1 }, brk: { chores: 0.35, roughhouse: 0.6, sport: 0.3, chat: 0.5, playground: 0.4 }, roughhouse: ['08'], partners: ['04', '06', '08', '01'], late: true, obey: 0.55 },
   '06': { cls: {}, brk: { homework: 0.7, sport: 1.6, chat: 0.4 }, cryFrom: ['07'], partners: ['03', '04', '05', '09', '16', '17'], obey: 0.75 },
   '07': { cls: { distractedBy: '01' }, brk: { tease: 0.3, chat: 1.2, read: 0.3 }, teases: ['06'], partners: ['02', '03', '06', '01'], obey: 0.7 },
   '08': { cls: { sleep: 0.08, sleepSubjects: { 國語: 0.2, 數學: 0.2 } }, brk: { roughhouse: 0.6, sport: 0.2, nap: 0.4, chat: 0.3, playground: 0.2 }, roughhouse: ['04', '05'], partners: ['04', '05'], obey: 0.35 },

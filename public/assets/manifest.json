@@ -545,6 +545,11 @@
    "w": 112,
    "h": 24
   },
+  "c_pcdesk": {
+   "file": "obj/c_pcdesk.png",
+   "w": 32,
+   "h": 24
+  },
   "c_counter": {
    "file": "obj/c_counter.png",
    "w": 112,
@@ -604,6 +609,31 @@
    "file": "obj/c_cabinet.png",
    "w": 32,
    "h": 48
+  },
+  "c_stall": {
+   "file": "obj/c_stall.png",
+   "w": 32,
+   "h": 48
+  },
+  "c_sink": {
+   "file": "obj/c_sink.png",
+   "w": 32,
+   "h": 32
+  },
+  "c_water": {
+   "file": "obj/c_water.png",
+   "w": 16,
+   "h": 48
+  },
+  "c_trash": {
+   "file": "obj/c_trash.png",
+   "w": 16,
+   "h": 32
+  },
+  "c_recycle": {
+   "file": "obj/c_recycle.png",
+   "w": 16,
+   "h": 32
   },
   "altar": {
    "file": "obj/altar.png",

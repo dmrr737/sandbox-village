@@ -1,6 +1,6 @@
 /** 科任老師的設定：長相、上課氣氛、會發生的事 */
 
-export type ClassEvent = 'tablet' | 'recorder' | 'rowdy' | 'screen' | 'interact';
+export type ClassEvent = 'tablet' | 'recorder' | 'rowdy' | 'screen' | 'interact' | 'timer';
 
 export interface TeacherProfile {
   id: string;
@@ -31,7 +31,7 @@ export interface TeacherProfile {
 }
 
 export const TEACHERS: TeacherProfile[] = [
-  { id: 'T:英語', name: '英語老師', subjects: ['英語', '國際'], sex: 'F', skin: 'light', height: '中', build: '瘦', like: 4, misbehave: 0.6, sleep: 0.6, detect: 1, harsh: 0.8, interact: 1.3, events: { tablet: 0.05, interact: 0.18 }, fans: { '06': 1 } },
+  { id: 'T:英語', name: '英語老師', subjects: ['英語', '國際'], sex: 'F', skin: 'light', height: '中', build: '瘦', like: 4, misbehave: 0.6, sleep: 0.6, detect: 1, harsh: 0.8, interact: 1.3, events: { tablet: 0.05, timer: 0.05, interact: 0.18 }, fans: { '06': 1 } },
   { id: 'T:自然', name: '自然老師', subjects: ['自然'], sex: 'F', skin: 'light', height: '中', build: '胖', like: 2, misbehave: 0.9, sleep: 0.9, detect: 1.15, harsh: 1.5, interact: 1.4, events: { interact: 0.22 }, scoldKey: 'scoldLoud' },
   { id: 'T:社會', name: '社會老師', subjects: ['社會'], sex: 'F', skin: 'light', height: '高', build: '瘦', like: 3, misbehave: 0.8, sleep: 0.8, detect: 0.8, harsh: 0.4, interact: 1.8, events: { interact: 0.3 }, scoldKey: 'scoldGentle' },
   { id: 'T:音樂', name: '音樂老師', subjects: ['音樂'], sex: 'M', skin: 'light', height: '高', build: '中', like: 2, misbehave: 0.9, sleep: 0.8, detect: 1, harsh: 1, interact: 1.1, events: { recorder: 0.06, interact: 0.12 } },

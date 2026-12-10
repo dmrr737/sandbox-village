@@ -264,12 +264,15 @@ GREEN, WOOD = (63, 122, 104), (222, 160, 88)
 for key, (w, h, col) in {'c_lab': (32, 48, GREEN), 'c_lab_h': (48, 32, GREEN), 'c_long6': (96, 24, GREEN),
                          'c_table': (32, 48, WOOD), 'c_long2': (32, 24, WOOD), 'c_long7': (112, 24, WOOD)}.items():
     manifest['objects'][key] = {'file': save(draw_table(w, h, col), f'obj/{key}.png'), 'w': w, 'h': h}
+manifest['objects']['c_pcdesk'] = {'file': save(draw_table(32, 16, WOOD, mon=True), 'obj/c_pcdesk.png'), 'w': 32, 'h': 24}
 manifest['objects']['c_counter'] = {'file': save(draw_table(112, 24, WOOD, mon=True), 'obj/c_counter.png'), 'w': 112, 'h': 32}
 for key, (folder, num) in {'c_stool': ('7_Art_Singles', 30), 'c_bonsai': ('7_Art_Singles', 21), 'c_easel': ('7_Art_Singles', 38),
                            'c_easel2': ('7_Art_Singles', 35), 'c_plant': ('2_Living_Room_Singles', 13), 'c_plant_s': ('2_Living_Room_Singles', 17),
                            'c_sofa': ('2_Living_Room_Singles', 3), 'c_smalltable': ('2_Living_Room_Singles', 45),
                            'c_cart': ('19_Hospital_SIngles', 62), 'c_bookshelf': ('5_Classroom_and_Library_Singles', 43),
-                           'c_cabinet': ('2_Living_Room_Singles', 38)}.items():
+                           'c_cabinet': ('2_Living_Room_Singles', 38), 'c_stall': ('3_Bathroom_Singles', 61),
+                           'c_sink': ('3_Bathroom_Singles', 2), 'c_water': ('3_Bathroom_Singles', 123),
+                           'c_trash': ('19_Hospital_SIngles', 253), 'c_recycle': ('19_Hospital_SIngles', 254)}.items():
     im = single(folder, '', num)
     manifest['objects'][key] = {'file': save(im, f'obj/{key}.png'), 'w': im.width, 'h': im.height}
 
