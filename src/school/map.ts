@@ -371,6 +371,26 @@ export function buildSchool(): SchoolMap {
     for (let y = p.y + b[1]; y < p.y + b[1] + b[3]; y++) for (let x = p.x + b[0]; x < p.x + b[0] + b[2]; x++) if (x >= 0 && y >= 0 && x < W && y < H) walk[y * W + x] = 0;
   }
 
+  // 走不出去的小角落（例如鐘樓下面那一排）當成不能走，學生被放下去時會移到最近能走出去的地方
+  {
+    const seen = new Uint8Array(W * H);
+    const gx = 26, gy = OY + 43;
+    const q = [gy * W + gx];
+    seen[q[0]] = 1;
+    while (q.length) {
+      const i = q.pop()!;
+      const x = i % W, y = (i - x) / W;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
+        if (seen[j] || !walk[j]) continue;
+        seen[j] = 1; q.push(j);
+      }
+    }
+    for (let i = 0; i < W * H; i++) if (!seen[i]) walk[i] = 0;
+  }
+
   const grassVar = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) if (rng.chance(0.08)) grassVar[i] = rng.int(1, 8);
 
