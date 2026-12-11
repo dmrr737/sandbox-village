@@ -300,6 +300,39 @@ def draw_podium():
     d.rectangle([0, 8, 23, 11], fill=ol); d.rectangle([1, 9, 22, 10], fill=hi)
     d.line([12, 2, 12, 8], fill=(70, 70, 82, 255)); d.ellipse([10, 0, 14, 4], fill=(40, 40, 48, 255))
     return im
+def draw_pcrow(n=10):
+    """電腦教室的長排桌：上緣一排螢幕背面（給上排的人），下緣一排螢幕正面（給下排的人）"""
+    w, h = n * 32, 44
+    im = draw_table(w, 36, (214, 214, 220))
+    big = Image.new('RGBA', (w, h)); big.paste(im, (0, h - 36)); im = big; d = ImageDraw.Draw(im)
+    ol = (43, 40, 58, 255)
+    for i in range(n):
+        cx = i * 32 + 16
+        # 上排同學的螢幕（我們看到背面）
+        d.rectangle([cx - 7, 0, cx + 6, 9], fill=ol); d.rectangle([cx - 6, 1, cx + 5, 8], fill=(150, 152, 166, 255))
+        d.rectangle([cx - 2, 10, cx + 1, 12], fill=(90, 90, 104, 255))
+        d.rectangle([cx - 6, 13, cx + 5, 14], fill=(240, 240, 244, 255))  # 鍵盤
+        # 下排同學的螢幕（我們看到正面）
+        y = 19
+        d.rectangle([cx - 7, y, cx + 6, y + 10], fill=ol); d.rectangle([cx - 6, y + 1, cx + 5, y + 9], fill=(70, 150, 210, 255))
+        d.line([cx - 5, y + 2, cx - 1, y + 2], fill=(170, 220, 250, 255))
+        d.rectangle([cx - 2, y + 11, cx + 1, y + 12], fill=(90, 90, 104, 255))
+        d.rectangle([cx - 6, y + 14, cx + 5, y + 15], fill=(240, 240, 244, 255))
+    return im
+
+def draw_server():
+    """伺服器矮櫃"""
+    im = Image.new('RGBA', (16, 28)); d = ImageDraw.Draw(im)
+    ol = (30, 30, 40, 255)
+    d.rectangle([0, 4, 15, 27], fill=ol); d.rectangle([1, 5, 14, 26], fill=(70, 74, 88, 255))
+    d.rectangle([1, 5, 14, 7], fill=(100, 104, 120, 255))
+    for y in range(10, 25, 4):
+        d.line([3, y, 12, y], fill=(40, 42, 52, 255))
+        d.point([12, y - 1], fill=(90, 230, 120, 255)); d.point([10, y - 1], fill=(250, 200, 70, 255))
+    return im
+
+manifest['objects']['c_pcrow'] = {'file': save(draw_pcrow(), 'obj/c_pcrow.png'), 'w': 320, 'h': 44}
+manifest['objects']['c_server'] = {'file': save(draw_server(), 'obj/c_server.png'), 'w': 16, 'h': 28}
 manifest['objects']['c_podium'] = {'file': save(draw_podium(), 'obj/c_podium.png'), 'w': 24, 'h': 32}
 manifest['objects']['c_serve'] = {'file': save(draw_lunch(), 'obj/c_serve.png'), 'w': 48, 'h': 40}
 manifest['objects']['c_pcdesk'] = {'file': save(draw_table(32, 16, WOOD, mon=True), 'obj/c_pcdesk.png'), 'w': 32, 'h': 24}

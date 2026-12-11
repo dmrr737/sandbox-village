@@ -310,7 +310,7 @@ export class School {
     const seg = this.seg;
     if (seg?.type !== 'class' || this.isExamPeriod()) return 'home';
     if (this.lecture && seg.period === this.lecture.period) return 'av';
-    return ({ 自然: 'sci', 英語: 'eng', 國際: 'eng', 美勞: 'art', 本土: 'local' } as Record<string, RoomId>)[seg.subject ?? ''] ?? 'home';
+    return ({ 自然: 'sci', 英語: 'eng', 國際: 'eng', 美勞: 'art', 本土: 'local', 資訊: 'pc' } as Record<string, RoomId>)[seg.subject ?? ''] ?? 'home';
   }
   /** 美勞、本土課隨機亂坐的位子 */
   freeSeats: Record<string, Seat> = {};

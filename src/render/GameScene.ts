@@ -134,6 +134,7 @@ export class GameScene extends Phaser.Scene {
     const allSeats = [...Object.values(w.map.seats)];
     for (const r of Object.values(w.map.rooms)) allSeats.push(...Object.values(r.seats ?? {}), ...(r.free ?? []));
     for (const seat of allSeats) {
+      if (seat.bare) continue;
       if (seat.stool) {
         // 圓凳畫在學生後面
         const st = this.add.image(seat.x * T, seat.y * T + 2, 'obj:c_stool').setOrigin(0.5, 1).setDepth(seat.y * T - 3);

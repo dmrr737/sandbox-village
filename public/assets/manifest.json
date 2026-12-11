@@ -545,6 +545,16 @@
    "w": 112,
    "h": 24
   },
+  "c_pcrow": {
+   "file": "obj/c_pcrow.png",
+   "w": 320,
+   "h": 44
+  },
+  "c_server": {
+   "file": "obj/c_server.png",
+   "w": 16,
+   "h": 28
+  },
   "c_podium": {
    "file": "obj/c_podium.png",
    "w": 24,
