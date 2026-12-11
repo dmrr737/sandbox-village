@@ -40,6 +40,7 @@ export const TEACHERS: TeacherProfile[] = [
   { id: 'T:體育', name: '體育老師', subjects: ['體育'], sex: 'M', skin: 'dark', height: '高', build: '壯', like: 2, misbehave: 0.1, sleep: 0.1, detect: 1.6, harsh: 1.6, interact: 0.5, events: {}, scoldKey: 'scoldLoud' },
   { id: 'T:手球', name: '手球教練', subjects: [], sex: 'F', skin: 'light', height: '高', build: '瘦', like: 0, misbehave: 1, sleep: 1, detect: 1, harsh: 1, interact: 0, events: {} },
   { id: 'T:校長', name: '校長', subjects: [], sex: 'F', skin: 'brown', height: '高', build: '中', like: 0, misbehave: 0.5, sleep: 0.5, detect: 1.5, harsh: 1.2, interact: 0, events: {} },
+  { id: 'T:課後', name: '課後班老師', subjects: [], sex: 'F', skin: 'light', height: '中', build: '中', like: 0, misbehave: 1, sleep: 1, detect: 1, harsh: 1.1, interact: 0, events: {} },
   { id: 'T:資訊', name: '資訊老師', subjects: ['資訊'], sex: 'F', skin: 'light', height: '中', build: '瘦', like: 4, misbehave: 0.7, sleep: 0.5, detect: 0.9, harsh: 0.8, interact: 0.3, events: { screen: 0.035 } },
 ];
 

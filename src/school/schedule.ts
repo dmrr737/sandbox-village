@@ -1,6 +1,6 @@
 /** 六年丙班的作息與課表。時間單位：一天中的分鐘數。real 是這段在 1 倍速下的現實秒數。 */
 
-export type SegType = 'arrive' | 'class' | 'break' | 'lunch' | 'nap' | 'leave';
+export type SegType = 'arrive' | 'class' | 'break' | 'lunch' | 'nap' | 'leave' | 'after';
 
 export interface Segment {
   type: SegType;
@@ -44,6 +44,9 @@ export const LEAVE_SEC = 120;
 const cache = new Map<number, Segment[]>();
 
 /** 某個星期幾（0 = 星期一）的一整天時段 */
+/** 課後班（放學後 20～60 分鐘）真實秒數 */
+export const AFTER_SEC = 240;
+
 export function daySegments(weekday: number): Segment[] {
   const hit = cache.get(weekday);
   if (hit) return hit;
@@ -66,8 +69,11 @@ export function daySegments(weekday: number): Segment[] {
     // 星期三：上完四節，吃完午餐放學
     segs.push({ type: 'lunch', start: end, end: hm(12, 40), real: LUNCH_SEC, label: '午餐' });
     segs.push({ type: 'leave', start: hm(12, 40), end: hm(13, 0), real: LEAVE_SEC, label: '放學' });
+    segs.push({ type: 'after', start: hm(13, 0), end: hm(13, 40), real: AFTER_SEC, label: '課後班' });
   } else {
     segs.push({ type: 'leave', start: end, end: end + 20, real: LEAVE_SEC, label: '放學' });
+    // 課後班：放學後一小時
+    segs.push({ type: 'after', start: end + 20, end: end + 60, real: AFTER_SEC, label: '課後班' });
   }
   cache.set(weekday, segs);
   return segs;

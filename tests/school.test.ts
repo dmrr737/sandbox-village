@@ -18,7 +18,7 @@ it('跑兩週：作息、考試、事件都正常', () => {
     for (const k of w.kids) if (k.task) acts[k.task.kind] = (acts[k.task.kind] ?? 0) + 1;
   }
   for (const k of w.kids) for (const v of [k.x, k.y, k.stamina, k.mood, k.focus]) expect(Number.isFinite(v)).toBe(true);
-  expect([...seen].sort()).toEqual(['arrive', 'break', 'class', 'leave', 'lunch', 'nap']);
+  expect([...seen].sort()).toEqual(['after', 'arrive', 'break', 'class', 'leave', 'lunch', 'nap']);
   const k1 = w.kid('11')!, k8 = w.kid('08')!;
   console.log('11 號成績', JSON.stringify(k1.grades));
   console.log('08 號成績', JSON.stringify(k8.grades));

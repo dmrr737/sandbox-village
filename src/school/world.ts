@@ -4,6 +4,7 @@ import { buildSchool, SchoolMap, areaOf, isWalkable, roomAt, RoomId, Seat } from
 import {
   segmentAt, Segment, WEEKDAYS, DAY_START, Subject, GRADED, SEMESTER_WEEKS, MIDTERM_WEEK, FINAL_WEEK,
   MORNING_QUIZ, EXAM_PERIODS, unitOf,
+  daySegments,
 } from './schedule';
 import { PROFILES, BreakAct, Profile } from './profiles';
 import { line } from './lines';
@@ -13,6 +14,7 @@ import studentsData from './data/students.json';
 import { addRel, addRel2, stat, scene, note, newGossip, tryGossip, writeDiaries, Gossip } from './social';
 import { makeReport, Report } from './report';
 import { Item, itemDecide, itemArrived, itemTick, itemsInClass } from './items';
+import { AFTER_KIDS, maybeAfterTeacherComes, afterLeave, afterStart, afterArrived, afterTick, hwChecked, afterDecide, mondayAssembly, lineUp, tuesdayMeeting, patrolCheck, tuesdayDecide, teacherSneak, teacherBack, pickMenu, dishComment } from './routines';
 import { SpecialKind, Critter, planDay, specialBefore, specialAfter, updateCritters, groupExperiment, planLecture, startLecture, endLecture } from './events';
 
 export const SAVE_VERSION = 2;
@@ -153,6 +155,19 @@ export class School {
   programLabel?: string;
   drill = false;
   expDone = false;
+  // ---------- 課後班、朝會、開會、偷溜、午餐 ----------
+  afterSeats: Record<string, Seat> = {};
+  afterExcused = new Set<string>();
+  afterLate = new Set<string>();
+  afterStartAt = 0;
+  assemblyUntil = 0;
+  assemblyOn = false;
+  meetingOn = false;
+  patrolId?: string;
+  patrolCd?: number;
+  teacherOut = false;
+  menu?: string[];
+  get daySegs() { return daySegments(this.weekday); }
   /** 每兩週一堂視聽教室講座 */
   lecturePlan?: { day: number; period: number; topic: string };
   lecture?: { period: number; topic: string };
@@ -302,6 +317,8 @@ export class School {
   /** 現在該坐的位子：上課時在科任教室就坐那邊，其他時間坐班上 */
   seatOf(k: Kid): Seat {
     if (k.task?.kind === 'earlyBack') return this.map.seats[k.no];
+    const st = this.seg?.type;
+    if ((st === 'leave' || st === 'after') && this.afterSeats[k.no]) return this.afterSeats[k.no];
     const room = this.map.rooms[this.lessonRoom];
     if (room.id !== 'home') {
       const s = room.seats?.[k.no] ?? this.freeSeats[k.no];
@@ -447,6 +464,7 @@ export class School {
       k.present = true; k.x = k.away.x; k.y = k.away.y; k.away = undefined; k.task = undefined;
     }
     if (seg.type === 'arrive') { planDay(this); planLecture(this); }
+    maybeAfterTeacherComes(this, seg);
     if (specialBefore(this, seg)) return;
     // 校長偶爾出現在辦公室，偶爾回校長室
     const pr = this.staff.find((x) => x.id === 'T:校長');
@@ -462,7 +480,8 @@ export class School {
           const late = this.prof(k.no).late && this.rng.chance(0.75);
           k.arriveAt = late ? this.rng.range(9 * 60, 11 * 60) : seg.start + (TRACK.includes(k.no) ? this.rng.range(0, 8) : this.rng.range(0, 38));
         }
-        if (sem >= 2 && MORNING_QUIZ[this.weekday] && this.special !== 'sports' && this.special !== 'trip') {
+        this.assemblyOn = false; this.meetingOn = false; this.teacherOut = false;
+        if (sem >= 2 && MORNING_QUIZ[this.weekday] && this.special !== 'sports' && this.special !== 'trip' && !(this.weekday === 0 && !this.special)) {
           const subject = MORNING_QUIZ[this.weekday];
           this.later.push({ at: this.clock + seg.real * 0.6, fn: () => this.startTest(subject, 'quiz', seg.real * 0.3) });
         }
@@ -470,14 +489,17 @@ export class School {
         if (this.weekday === 0) this.offenses = {};
         this.items = [];
         this.visitors = [];
+        if (!this.special && this.weekday === 0) mondayAssembly(this, seg);
+        if (!this.special && this.weekday === 1) tuesdayMeeting(this, seg);
         // 科任老師都在辦公室
         this.staff.forEach((st, i) => {
           const p = this.officeSeat(st);
           st.present = true; st.x = p.x; st.y = p.y; st.dir = 1; st.anim = 'idle';
           st.task = { kind: 'rest', label: '在辦公室休息', phase: 'do', until: Infinity, face: 1 };
           void i;
-          // 校長不一定在辦公室
+          // 校長不一定在辦公室；課後班老師平常不在學校
           if (st.id === 'T:校長' && this.rng.chance(0.5)) st.present = false;
+          if (st.id === 'T:課後') { st.present = false; st.task = undefined; }
         });
         // 體育老師在操場帶田徑隊，到早自修中段結束（之後回教室，趕得上小考）
         {
@@ -499,7 +521,7 @@ export class School {
         this.fx('bell', 10, this.map.teacherFront.y);
         this.assignFreeSeats();
         for (const k of this.kids) if (k.present) {
-          if (k.task?.kind === 'summoned') continue;
+          if (k.task?.kind === 'summoned' || (k.task?.kind === 'line' && this.assemblyOn)) continue;
           // 01、02、06、17 下課打球打太久，上課遲到
           if (!pe && BALL_LATE.includes(k.no) && k.task?.kind === 'sport' && this.rng.chance(0.55)) {
             const delay = this.rng.range(15, 45);
@@ -530,6 +552,7 @@ export class School {
           spec.task = undefined;
           this.teacherTo(pe ? this.map.peFront : this.map.rooms[this.lessonRoom].front, pe ? '帶體育課' : `上${seg.subject}`, spec);
           this.teacherTo(this.map.teacherDesk, '改作業');
+          if ((seg.period ?? 0) >= 5 && !this.special && this.rng.chance(0.3)) teacherSneak(this, seg);
         } else if (lectureNow) startLecture(this, seg);
         else this.teacherTo(this.map.teacherFront, `上${seg.subject}`);
         const exam = (sem === MIDTERM_WEEK || sem === FINAL_WEEK) ? EXAM_PERIODS[this.weekday]?.[seg.period ?? 0] : undefined;
@@ -554,6 +577,7 @@ export class School {
         break;
       case 'lunch': {
         const r = this.rng;
+        pickMenu(this);
         for (const k of this.kids) if (k.present) {
           k.task = undefined;
           // 11、13 去辦公室播午間廣播
@@ -628,8 +652,13 @@ export class School {
         this.teacherTo(this.map.teacherDesk, '午休');
         break;
       }
+      case 'after':
+        afterStart(this, seg);
+        for (const k of this.kids) if (k.present && !AFTER_KIDS.includes(k.no) && k.task?.kind !== 'goHome') this.setTask(k, { kind: 'goHome', label: '放學回家', dest: { ...this.map.gate }, phase: 'go', until: this.clock + 500 });
+        break;
       case 'leave':
-        for (const k of this.kids) if (k.present) this.setTask(k, { kind: 'goHome', label: '放學回家', dest: { x: this.map.gate.x + this.rng.range(-1.5, 1.5), y: this.map.gate.y }, phase: 'go', until: this.clock + 500 });
+        afterLeave(this);
+        for (const k of this.kids) if (k.present && !(AFTER_KIDS.includes(k.no) && k.task)) this.setTask(k, { kind: 'goHome', label: '放學回家', dest: { x: this.map.gate.x + this.rng.range(-1.5, 1.5), y: this.map.gate.y }, phase: 'go', until: this.clock + 500 });
         this.teacherTo(this.map.teacherDesk, '改作業');
         break;
     }
@@ -637,13 +666,15 @@ export class School {
   }
 
   leaveSegment(seg: Segment) {
+    if (this.teacherOut) teacherBack(this);
+    if (seg.type === 'arrive') this.meetingOn = false;
     if (seg.type === 'class' && this.lecture && seg.period === this.lecture.period) endLecture(this);
     this.idleTask = undefined; this.freeIndoor = false; this.programLabel = undefined; this.drill = false;
     if (seg.type === 'class' || seg.type === 'nap') this.fx('bell', 10, this.map.teacherFront.y);
     // 科任老師下課離開
     for (const s of this.staff) {
       if (!s.present) continue;
-      if (s.task?.kind === 'rest' || s.task?.kind === 'leaveRoom') continue;
+      if (s.task?.kind === 'rest' || s.task?.kind === 'leaveRoom' || s.id === 'T:課後') continue;
       const leave = () => this.toOffice(s);
       // 社會、自然老師下課會在教室多待一下（16 號常去找他們聊天）
       const where = roomAt(s.x, s.y);
@@ -1083,7 +1114,7 @@ export class School {
         return;
       }
       if (k.away || this.tripOut) return;
-      if (this.seg?.type !== 'leave' && k.arriveAt !== undefined && this.minute >= k.arriveAt && this.seg) this.arrive(k);
+      if (this.seg?.type !== 'leave' && this.seg?.type !== 'after' && k.arriveAt !== undefined && this.minute >= k.arriveAt && this.seg) this.arrive(k);
       return;
     }
     this.updateBody(k, dt);
@@ -1241,6 +1272,12 @@ export class School {
       case 'race':
         t.fn?.();
         return;
+      case 'goAfter':
+        afterArrived(this, k);
+        return;
+      case 'hwCheck':
+        hwChecked(this, k);
+        return;
       case 'toilet':
         // 進隔間
         k.present = false; k.hiddenUntil = this.clock + this.rng.range(6, 14); k.task = undefined;
@@ -1278,6 +1315,7 @@ export class School {
     const d = this.data(k.no);
     k.anim = t.doAnim ?? 'idle';
     if (itemTick(this, k, dt)) return;
+    if (afterTick(this, k)) return;
     switch (t.kind) {
       case 'class':
       case 'test': {
@@ -1306,7 +1344,7 @@ export class School {
       }
       case 'eat':
         k.dir = t.face ?? 1; k.anim = t.doAnim ?? 'desk';
-        if (!t.next) { t.next = this.clock + this.rng.range(50, 90); this.say(k, 'eat'); }
+        if (!t.next) { t.next = this.clock + this.rng.range(50, 90); if (this.menu && this.rng.chance(0.6)) this.later.push({ at: this.clock + this.rng.range(4, 25), fn: () => { if (k.task?.kind === 'eat') dishComment(this, k); } }); else this.say(k, 'eat'); }
         k.satiety = clamp(k.satiety + 1.2 * dt, 0, 100);
         if (this.clock >= t.next) { k.task = undefined; if (this.prof(k.no).brk.snack) { this.say(k, 'snack'); } }
         return;
@@ -1349,7 +1387,7 @@ export class School {
           k.nextCheck = this.clock + this.rng.range(4, 7);
           const p = this.randomIn({ x0: k.x - 2, y0: k.y - 1.5, x1: k.x + 2, y1: k.y + 1.5 });
           if (this.inClassroom(p)) { k.x = p.x; k.y = p.y; }
-          if (this.rng.chance(0.25)) this.say(k, 'chores');
+          if (this.rng.chance(0.25)) this.sayText(k, this.rng.pick(['（掃地）', '地上好多屑屑……', k.no === '09' ? '造孽啊，掃好久……' : '掃好久喔……']), 2.5);
         }
         if (this.clock >= t.until) k.task = undefined;
         return;
@@ -1544,11 +1582,14 @@ export class School {
       if (this.napSleep.has(k.no)) { this.toSeat(k, 'nap', '午休', seg.real); return; }
     }
     // 早自修：01、09 去田徑隊
-    if (seg.type === 'arrive' && TRACK.includes(k.no) && this.clock < this.trackUntil - 10 && this.weather !== 'rain' && !this.special) {
+    if (seg.type === 'arrive' && TRACK.includes(k.no) && this.clock < this.trackUntil - 10 && this.weather !== 'rain' && !this.special && this.weekday !== 1 && this.weekday !== 0) {
       this.setTask(k, { kind: 'track', label: '參加田徑隊（體育老師帶）', dest: { x: this.map.soccer.x0, y: this.map.soccer.y0 }, phase: 'go', until: this.trackUntil });
       return;
     }
-    if (seg.type === 'leave') { this.setTask(k, { kind: 'goHome', label: '放學回家', dest: { ...this.map.gate }, phase: 'go', until: this.clock + 500 }); return; }
+    if (afterDecide(this, k)) return;
+    if (this.assemblyOn && (seg.type === 'arrive' || seg.type === 'class')) { lineUp(this, k); return; }
+    if (seg.type === 'arrive' && tuesdayDecide(this, k)) return;
+    if (seg.type === 'leave' || seg.type === 'after') { this.setTask(k, { kind: 'goHome', label: '放學回家', dest: { ...this.map.gate }, phase: 'go', until: this.clock + 500 }); return; }
     const p = this.prof(k.no);
     const d = this.data(k.no);
     const r = this.rng;
@@ -1953,9 +1994,11 @@ export class School {
           if (task.kind === 'visitTalk') { this.staffChat(t, this.agent(task.target)); continue; }
           if (task.kind === 'visitorLeave') { t.present = false; this.visitors = this.visitors.filter((v) => v !== t); continue; }
           if (task.kind === 'parentMeet') { task.fn?.(); continue; }
+          if (task.kind === 'sneak') { t.present = false; t.task = undefined; continue; }
           if (task.kind === 'roam') {
+            patrolCheck(this, t);
             const next = task.route?.shift();
-            if (next) { task.phase = 'go'; task.dest = next; task.path = undefined; continue; }
+            if (next) { task.phase = 'go'; task.dest = next; task.path = findPath(this.map, t.x, t.y, next.x, next.y) ?? []; continue; }
             this.toOffice(t); continue;
           }
           t.dir = this.inLessonRoom(t) && this.seg?.type === 'class' && t === this.lead ? 3 : t === this.teacher && this.dist(t, this.map.teacherDesk) < 0.5 ? 1 : 3;
@@ -1970,8 +2013,8 @@ export class School {
         if (this.clock >= task.next) {
           task.next = this.clock + this.rng.range(40, 90);
           if (t.id === 'T:校長' && this.rng.chance(0.45)) this.principalRoam(t);
-          else if (this.rng.chance(0.4)) {
-            const mates = this.staff.filter((o) => o !== t && o.present && o.task?.kind === 'rest');
+          else if (t.id !== 'T:校長' && this.rng.chance(0.4)) {
+            const mates = this.staff.filter((o) => o !== t && o.present && o.task?.kind === 'rest' && o.id !== 'T:校長');
             if (mates.length) {
               const o = this.rng.pick(mates);
               this.setTask(t, { kind: 'visitTalk', label: `和${this.teacherName(o)}聊天`, target: o.id, dest: { x: o.x + (o.x > 60 ? -1 : 1), y: o.y + 0.1 }, phase: 'go', until: Infinity });

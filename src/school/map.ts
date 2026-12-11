@@ -38,6 +38,10 @@ export interface SchoolMap {
   broadcast: Pt[];
   /** 廁所隔間門口 */
   toilets: Pt[];
+  /** 朝會排隊的位置（升旗台右邊） */
+  assembly: Pt[];
+  /** 朝會時校長站的位置 */
+  flagFront: Pt;
   /** 視聽教室裡導師站的地方 */
   avSide: Pt;
   /** 自然教室實驗分組（同一張實驗桌） */
@@ -330,6 +334,8 @@ export function buildSchool(): SchoolMap {
   for (const p of props) for (let y = p.y; y < p.y + p.def.h; y++) for (let x = p.x; x < p.x + p.def.w; x++) if (x < W && y < H) used[y * W + x] = 1;
   // 門口留空
   for (let y = 23; y < 38; y++) for (let x = 46; x < 68; x++) used[y * W + x] = 1;
+  // 朝會排隊的空地不要長樹
+  for (let y = OY + 6; y <= OY + 16; y++) for (let x = 29; x <= 32; x++) used[y * W + x] = 1;
 
   // 樹和花：沿著操場與校舍外圍
   const rng = new Rng(6060);
@@ -412,6 +418,8 @@ export function buildSchool(): SchoolMap {
     toilets: [{ x: 43, y: OY + 18.4 }, { x: 45, y: OY + 18.4 }, { x: 47, y: OY + 18.4 }],
     water: { x: 16.5, y: OY + 19.4 },
     avSide: { x: AV.x0 + 3, y: AV.y0 + 5 },
+    assembly: Array.from({ length: 20 }, (_, i) => ({ x: 29.5 + (i % 4), y: OY + 9.6 + Math.floor(i / 4) * 1.5 })),
+    flagFront: { x: 31, y: OY + 7.8 },
     sciGroups: [['04', '05', '08'], ['15', '11', '14', '13', '19'], ['10', '18', '02', '17'], ['06', '20', '03', '07', '09'], ['01', '12', '16']],
     trashSpot: { x: 24.5, y: OY + 23.6 },
     peFront: { x: 9, y: OY + 35.6 },

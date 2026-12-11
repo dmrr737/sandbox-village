@@ -205,7 +205,11 @@ function refreshTop() {
   const sp = w.special ? SPECIAL_NAME[w.special] + ' ' : '';
   const rain = w.weather === 'rain' ? '🌧 ' : '';
   $('#seg').textContent = w.test ? `📝 ${w.test.subject}${w.test.kind === 'quiz' ? '小考' : w.test.kind === 'eval' ? '評量' : w.test.kind === 'midterm' ? '期中考' : '期末考'}`
-    : w.tripOut ? `🚌 校外教學中（${w.tripPlace}）` : `${rain}${sp}${w.programLabel ?? seg?.label ?? ''}`;
+    : w.tripOut ? `🚌 校外教學中（${w.tripPlace}）`
+    : w.assemblyOn ? '🇹🇼 朝會升旗'
+    : seg?.type === 'lunch' && w.menu ? `${rain}午餐：${w.menu.join('、')}`
+    : seg?.type === 'arrive' && w.meetingOn ? `${rain}早自修（老師開會中）`
+    : `${rain}${sp}${w.programLabel ?? seg?.label ?? ''}`;
   $('#btn-sound').textContent = soundEnabled() ? '🔊' : '🔇';
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((b) => {
     const s = Number(b.dataset.speed);
