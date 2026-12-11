@@ -178,3 +178,7 @@ button.on { background: var(--accent); color: #222; border-color: var(--accent);
 .rp-list p { margin: 2px 0 0; font-size: 13px; line-height: 1.45; }
 .rp-icon { font-size: 22px; width: 30px; text-align: center; }
 .diary li { line-height: 1.55; }
+img.px { image-rendering: pixelated; width: 16px; height: 16px; vertical-align: -3px; margin-right: 3px; }
+.rp-icon img.px { width: 24px; height: 24px; }
+#night .moon img.px { width: 64px; height: 64px; }
+#btn-items img.px { width: 18px; height: 18px; }

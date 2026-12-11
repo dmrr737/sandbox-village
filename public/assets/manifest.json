@@ -1135,5 +1135,31 @@
    "char/acc/Accessory_19_Party_Cone_03.png",
    "char/acc/Accessory_19_Party_Cone_04.png"
   ]
+ },
+ "fx": {
+  "heart": "fx/heart.png",
+  "question": "fx/question.png",
+  "excl": "fx/excl.png",
+  "shout": "fx/shout.png",
+  "zzz": "fx/zzz.png",
+  "music": "fx/music.png",
+  "blush": "fx/blush.png",
+  "gloom": "fx/gloom.png",
+  "hammer": "fx/hammer.png",
+  "sparkle": "fx/sparkle.png",
+  "notes": "fx/notes.png",
+  "sun": "fx/sun.png",
+  "drop": "fx/drop.png",
+  "mail": "fx/mail.png",
+  "anger": "fx/anger.png",
+  "hit": "fx/hit.png",
+  "dots": "fx/dots.png",
+  "moon": "fx/moon.png",
+  "ball_basket": "fx/ball_basket.png",
+  "ball_soccer": "fx/ball_soccer.png",
+  "ball_hand": "fx/ball_hand.png",
+  "gift": "fx/gift.png",
+  "roach": "fx/roach.png",
+  "pigeon": "fx/pigeon.png"
  }
 }

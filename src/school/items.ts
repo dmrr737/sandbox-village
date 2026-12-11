@@ -8,10 +8,10 @@ export type ItemKind = 'ball' | 'snack' | 'note' | 'toy';
 export interface Item { id: number; kind: ItemKind; x: number; y: number; heldBy?: string; claimed?: string; contest?: string }
 
 export const ITEM_INFO: Record<ItemKind, { icon: string; name: string }> = {
-  ball: { icon: '⚽', name: '球' },
-  snack: { icon: '🍪', name: '零食' },
-  note: { icon: '📝', name: '紙條' },
-  toy: { icon: '🧸', name: '玩具' },
+  ball: { icon: '', name: '球' },
+  snack: { icon: '', name: '零食' },
+  note: { icon: '', name: '紙條' },
+  toy: { icon: '', name: '玩具' },
 };
 
 const NOTE_TEXT = ['放學去福利社！', '你是笨蛋（畫了一個鬼臉）', '我喜歡……（被塗掉了）', '明天考試借我抄', '下課去操場集合', '老師今天心情不好，小心', '猜猜我是誰？', '今天午餐好難吃'];

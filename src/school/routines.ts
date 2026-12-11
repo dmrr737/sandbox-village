@@ -7,6 +7,7 @@ import type { Pt } from '../sim/path';
 import type { Seat } from './map';
 import { CLASS_SEC } from './schedule';
 import { note, scene, newGossip } from './social';
+import { findPath } from '../sim/path';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -270,7 +271,7 @@ export function tuesdayMeeting(w: School, seg: Segment) {
   const p = w.staff.find((x) => x.id === 'T:校長');
   if (p) {
     w.later.push({ at: base - 20, fn: () => { if (!p.present) { p.present = true; p.x = w.map.office.x; p.y = w.map.office.y; } } });
-    w.later.push({ at: base + 2, fn: () => w.teacherTo(av.front, '主持會議', p) });
+    w.later.push({ at: base + 2, fn: () => { w.teacherTo({ x: av.front.x - 1.6, y: av.front.y + 1.2 }, '主持會議', p); if (p.task) p.task.face = 3; } });
   }
   const agenda = [
     '各位老師早安，我們開始開會。',
@@ -413,3 +414,189 @@ export function dishComment(w: School, k: Kid) {
 
 // 型別輔助：讓 world.ts 的欄位型別引用
 export type AfterSeats = Record<string, Seat>;
+
+// ---------- 11 的班級日誌 ----------
+/** 每節課結束：11 拿班級日誌給剛剛上課的老師簽 */
+export function signLog(w: School, teacherId: string) {
+  const k = w.kid('11');
+  if (!k?.present || k.state !== 'normal' || w.test || k.task?.kind === 'broadcast') return;
+  w.setTask(k, { kind: 'signLog', label: '拿班級日誌給老師簽名', target: teacherId, phase: 'go', until: w.clock + 60 });
+}
+
+export function signLogMeet(w: School, k: Kid, t: Agent) {
+  const r = w.rng;
+  w.sayText(k, '老師，請簽班級日誌。', 2.5);
+  w.later.push({ at: w.clock + 2, fn: () => { if (t.present) w.sayText(t, r.pick(['好。', '（簽名）', '好，拿去。', '今天上課有點吵喔。']), 2.5); } });
+  w.later.push({ at: w.clock + 3.5, fn: () => {
+    if (k.task?.kind === 'signLog') k.task = undefined;
+    if (w.seg?.type === 'leave' && w.weekday === 2) deliverLog(w);
+  } });
+}
+
+/** 週三放學：11 把班級日誌交到辦公室給校長 */
+export function deliverLog(w: School) {
+  const k = w.kid('11');
+  if (!k?.present || k.state !== 'normal') return;
+  const p = w.staff.find((x) => x.id === 'T:校長');
+  const dest = p?.present ? { x: p.x + 0.9, y: p.y + 0.3 } : { ...w.officeSeat(p ?? w.teacher) };
+  w.setTask(k, { kind: 'deliverLog', label: '把班級日誌交到辦公室給校長', dest, phase: 'go', until: w.clock + 400 });
+}
+
+export function deliverLogArrived(w: School, k: Kid) {
+  const p = w.staff.find((x) => x.id === 'T:校長');
+  if (p?.present && w.dist(p, k) < 3) {
+    w.sayText(k, '校長，這是這週的班級日誌。', 3);
+    w.later.push({ at: w.clock + 2.2, fn: () => w.sayText(p, '好，辛苦了。', 2.5) });
+  } else w.sayText(k, '（把班級日誌放在校長桌上）', 3);
+  note(k, '把班級日誌交到辦公室給校長。', 0.6);
+  w.later.push({ at: w.clock + 4, fn: () => { if (k.task?.kind === 'deliverLog') k.task = undefined; } });
+}
+
+// ---------- 中午去自然教室 ----------
+export const SCI_FANS = ['01', '02', '12', '14', '16', '17', '19', '20'];
+
+/** 12:15 左右自然老師回自然教室，有些人帶便當過去一起吃 */
+export function sciLunch(w: School, seg: Segment) {
+  const at = ((12 * 60 + 15) - seg.start) / (seg.end - seg.start) * seg.real;
+  w.sciLunch = new Set();
+  w.later.push({ at: w.clock + at, fn: () => {
+    const t = w.staff.find((x) => x.id === 'T:自然');
+    if (!t?.present || w.seg?.type !== 'lunch') return;
+    const room = w.map.rooms.sci;
+    w.teacherTo(room.front, '吃完午餐，回自然教室', t);
+    for (const no of SCI_FANS) {
+      const k = w.kid(no);
+      if (!k?.present || k.state !== 'normal' || !w.rng.chance(0.35)) continue;
+      const s = room.seats?.[no];
+      if (!s) continue;
+      w.sciLunch.add(no);
+      w.later.push({ at: w.clock + w.rng.range(5, 20), fn: () => {
+        if (k.task?.kind !== 'eat' && k.task?.kind !== 'getLunch' && k.task) return;
+        w.setTask(k, { kind: 'eat', label: '帶便當去自然教室，和自然老師一起吃', dest: { x: s.x, y: s.y }, phase: 'go', until: w.clock + 9999, face: s.face, doAnim: 'desk' });
+        note(k, '中午帶便當去自然教室，跟自然老師一起吃飯。', 1.5);
+      } });
+    }
+    if (w.sciLunch.size) w.addLog('world', [...w.sciLunch], `${[...w.sciLunch].map((no) => w.callName(w.kid(no)!)).join('、')} 帶便當去自然教室跟自然老師一起吃飯。`);
+  } });
+}
+
+/** 午休：在自然教室待著聊天（要練手球的人不會留） */
+export function sciNap(w: School, k: Kid, dur: number): boolean {
+  if (!w.sciLunch?.has(k.no)) return false;
+  const s = w.map.rooms.sci.seats?.[k.no];
+  if (!s) return false;
+  w.setTask(k, { kind: 'sciChat', label: '午休留在自然教室聊天', dest: { x: s.x, y: s.y }, phase: 'go', until: w.clock + dur, face: s.face, doAnim: 'desk' });
+  return true;
+}
+
+export function sciChatTick(w: School, k: Kid): boolean {
+  const t = k.task;
+  if (t?.kind !== 'sciChat') return false;
+  k.anim = 'desk';
+  if (w.clock >= (t.next ?? 0)) {
+    t.next = w.clock + w.rng.range(10, 18);
+    const tt = w.staff.find((x) => x.id === 'T:自然');
+    const mates = w.kids.filter((o) => o !== k && o.task?.kind === 'sciChat');
+    if (tt?.present && w.inLessonRoomOf(tt, 'sci') && w.rng.chance(0.4)) w.converse(k, tt);
+    else if (mates.length && w.rng.chance(0.5)) w.converse(k, w.rng.pick(mates));
+  }
+  if (w.clock >= t.until) k.task = undefined;
+  return true;
+}
+
+// ---------- 鬼抓人 ----------
+export interface TagGame { id: number; members: string[]; it: string; zone: { x0: number; y0: number; x1: number; y1: number }; hid: string[]; hider?: string }
+
+export function startTag(w: School, k: Kid): boolean {
+  const r = w.rng;
+  const friends = w.kids
+    .filter((o) => o !== k && o.present && o.state === 'normal' && w.free(o) && w.reachable(o) && w.liking(k.no, o.no) > 0.25)
+    .sort((a, b) => w.liking(k.no, b.no) - w.liking(k.no, a.no))
+    .slice(0, r.int(3, 5));
+  if (friends.length < 3) return false;
+  const m = w.map;
+  const zone = { x0: m.court.x0, y0: m.court.y0 - 1, x1: 29, y1: m.gate.y - 3 };
+  const g: TagGame = { id: ++w.tagSeq, members: [k.no, ...friends.map((o) => o.no)], it: r.pick(friends).no, zone, hid: [] };
+  // 偶爾有一個人會躲進廁所
+  if (r.chance(0.3)) g.hider = r.pick(g.members.filter((no) => no !== g.it));
+  w.tagGames.push(g);
+  const names = g.members.map((no) => w.callName(w.kid(no)!)).join('、');
+  w.sayText(k, r.pick(['來玩鬼抓人！', '要不要玩鬼抓人？', '鬼抓人！誰要玩？']), 3);
+  for (const no of g.members) {
+    const o = w.kid(no)!;
+    const p = w.randomIn(zone);
+    w.setTask(o, { kind: 'tag', label: no === g.it ? '玩鬼抓人（當鬼）' : '玩鬼抓人', target: String(g.id), dest: p, phase: 'go', until: w.clock + 400 });
+    note(o, '下課跟大家玩鬼抓人。', 0.6);
+  }
+  w.addLog('world', g.members, `${names} 一起玩鬼抓人，${w.callName(w.kid(g.it)!)} 當鬼。`);
+  return true;
+}
+
+export function tagTick(w: School, k: Kid, dt: number): boolean {
+  const t = k.task;
+  if (t?.kind !== 'tag') return false;
+  const r = w.rng;
+  const g = w.tagGames.find((x) => String(x.id) === t.target);
+  if (!g) { k.task = undefined; return true; }
+  const isIt = g.it === k.no;
+  t.label = isIt ? '玩鬼抓人（當鬼）' : '玩鬼抓人';
+  if ((t.lap ?? 0) > w.clock) { k.anim = 'idle'; return true; } // 被抓到，停一下
+  const runners = g.members.map((no) => w.kid(no)!).filter((o) => o !== k && o.present && o.task?.kind === 'tag' && !g.hid.includes(o.no));
+  if (isIt) {
+    let best: Kid | undefined; let bd = 99;
+    for (const o of runners) { const d = w.dist(o, k); if (d < bd) { bd = d; best = o; } }
+    if (!best) { k.anim = 'idle'; return true; }
+    if (bd < 0.8) {
+      g.it = best.no;
+      w.sayText(k, r.pick(['抓到你了！', '換你當鬼！', '哈哈，抓到了！']), 2);
+      w.sayText(best, r.pick(['啊！被抓到了！', '可惡！', '不算不算！']), 2);
+      if (best.task) best.task.lap = w.clock + 2;
+      t.lap = w.clock + 1;
+      t.path = [];
+      return true;
+    }
+    if ((t.next ?? 0) < w.clock || !t.path?.length) { t.next = w.clock + 0.8; t.path = findPathTo(w, k, best) ?? []; }
+    k.anim = 'walk';
+    w.moveAlong(k, dt, w.speedOf(k) * 1.15);
+    return true;
+  }
+  const it = w.kid(g.it);
+  const d = it ? w.dist(it, k) : 99;
+  if (it && d < 4) {
+    // 有時候跑去廁所躲起來，結果沒發現上課了
+    if (g.hider === k.no && !g.hid.includes(k.no) && d < 2.5) {
+      g.hid.push(k.no);
+      const p = r.pick(w.map.toilets);
+      w.setTask(k, { kind: 'hideToilet', label: '躲到廁所裡（玩鬼抓人）', dest: { x: p.x, y: p.y }, phase: 'go', until: w.clock + 200, face: 1 });
+      return true;
+    }
+    if ((t.next ?? 0) < w.clock || !t.path?.length) {
+      t.next = w.clock + 1.2;
+      const ax = k.x - it.x, ay = k.y - it.y, n = Math.hypot(ax, ay) || 1;
+      for (let i = 0; i < 6; i++) {
+        const p = { x: k.x + (ax / n) * 3 + r.range(-2, 2), y: k.y + (ay / n) * 3 + r.range(-2, 2) };
+        const z = g.zone;
+        if (p.x < z.x0 || p.x > z.x1 || p.y < z.y0 || p.y > z.y1) continue;
+        const path = findPathTo(w, k, p);
+        if (path) { t.path = path; break; }
+      }
+    }
+    k.anim = 'walk';
+    w.moveAlong(k, dt, w.speedOf(k) * 1.1);
+  } else {
+    k.anim = 'idle';
+    if ((t.next ?? 0) < w.clock) { t.next = w.clock + r.range(6, 12); if (r.chance(0.3)) w.sayText(k, r.pick(['來抓我啊！', '抓不到～', '鬼在哪裡？']), 2); }
+  }
+  return true;
+}
+
+/** 躲進廁所：不知道上課了，過一陣子才出來 */
+export function hideArrived(w: School, k: Kid) {
+  k.present = false; k.task = undefined;
+  k.hiddenUntil = w.clock + w.rng.range(60, 140);
+  k.lateReason = 'hide';
+}
+
+function findPathTo(w: School, k: Kid, p: Pt) {
+  return findPath(w.map, k.x, k.y, p.x, p.y, 1500);
+}

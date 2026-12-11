@@ -2,7 +2,7 @@
 
 export type BreakAct =
   | 'sport' | 'playground' | 'chat' | 'corridor' | 'read' | 'chess' | 'violin' | 'slime' | 'switch'
-  | 'homework' | 'quiet' | 'nap' | 'teacher' | 'care' | 'roughhouse' | 'tease' | 'snack' | 'question' | 'nextClass' | 'toilet' | 'water' | 'chores';
+  | 'homework' | 'quiet' | 'nap' | 'teacher' | 'care' | 'roughhouse' | 'tease' | 'snack' | 'question' | 'nextClass' | 'toilet' | 'water' | 'chores' | 'tag';
 
 export interface Profile {
   /** 上課時的小動作，數字是每次檢查的機率 */

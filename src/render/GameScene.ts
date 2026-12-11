@@ -4,7 +4,6 @@ import { Ground, cornerMask, PROPS } from '../school/map';
 import type { Agent, Kid, School, Effect } from '../school/world';
 import { teacherById } from '../school/teachers';
 import { ITEM_INFO, placeItem } from '../school/items';
-import { COSTUMES } from '../school/events';
 import { initAudio, playSound, setCrowd } from './audio';
 
 const T = 16;
@@ -31,7 +30,7 @@ interface View {
   shadow: Phaser.GameObjects.Ellipse;
   name: Phaser.GameObjects.Text;
   bubble: Bubble;
-  zzz: Phaser.GameObjects.Text;
+  zzz: Phaser.GameObjects.Image;
   texKey: string;
   lookSig: string;
   animKey: string;
@@ -56,10 +55,14 @@ function bodyScale(a: Agent): [number, number] {
   return [h * w, h];
 }
 
+/** 特效用的像素圖示（素材的表情泡泡、球、禮物） */
 const FX_ICON: Record<string, string> = {
-  tears: '💧', hammer: '🔨', elephant: '🐘', shout: '❗', laugh: '😆', music: '🎵', slime: '🟢', basketball: '🏀',
-  soccer: '⚽', handball: '🤾', zzz: '💤', anger: '💢', hit: '💥', heart: '❤️', gift: '🎁', cheer: '🎉', bang: '💨', alarm: '🚨',
+  tears: 'drop', hammer: 'hammer', elephant: 'hit', shout: 'shout', laugh: 'blush', music: 'music', slime: 'sparkle', basketball: 'ball_basket',
+  soccer: 'ball_soccer', handball: 'ball_hand', zzz: 'zzz', anger: 'anger', hit: 'hit', heart: 'heart', gift: 'gift', cheer: 'sparkle', bang: 'excl', alarm: 'shout',
 };
+/** 萬聖節變裝、聖誕帽：用角色產生器的配件 */
+const HALLOWEEN_ACC = ['Accessory_09_Zombie_Brain_01', 'Accessory_05_Dino_Snapback_01', 'Accessory_07_Bataclava_01', 'Accessory_10_Bolt_01', 'Accessory_02_Bee_01', 'Accessory_01_Ladybug_01', 'Accessory_19_Party_Cone_02', 'Accessory_08_Detective_Hat_01'];
+const XMAS_ACC = ['Accessory_11_Beanie_05', 'Accessory_19_Party_Cone_01'];
 const SOUND_FX = new Set(['bell', 'scream', 'recorder', 'alarm', 'cheer', 'bang', 'gift']);
 
 export class GameScene extends Phaser.Scene {
@@ -83,9 +86,13 @@ export class GameScene extends Phaser.Scene {
     for (const k of ['grass', 'dirt', 'floor_wood', 'floor_corridor', 'wall']) this.load.image('tile:' + k, 'assets/' + m.tiles[k]);
     const used = new Set([...Object.values(PROPS).map((p) => p.sprite), 'c_chair', 'c_stool', 'i_ball', 'i_snack', 'i_note', 'i_toy', 'blanket_b', 'blanket_p']);
     for (const [key, o] of Object.entries(m.objects)) if (used.has(key)) this.load.image('obj:' + key, 'assets/' + o.file);
+    for (const [key, f] of Object.entries((m as { fx?: Record<string, string> }).fx ?? {})) {
+      if (key === 'pigeon') this.load.spritesheet('fx:pigeon', 'assets/' + f, { frameWidth: 16, frameHeight: 16 });
+      else this.load.image('fx:' + key, 'assets/' + f);
+    }
   }
 
-  private things = new Map<string, Phaser.GameObjects.Text | Phaser.GameObjects.Image>();
+  private things = new Map<string, Phaser.GameObjects.Text | Phaser.GameObjects.Image | Phaser.GameObjects.Sprite>();
   private rain?: Phaser.GameObjects.TileSprite;
   private dark?: Phaser.GameObjects.Rectangle;
 
@@ -193,8 +200,20 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ---------- 角色 ----------
+  /** 特別的日子換上變裝配件 */
+  private lookOf(a: Agent) {
+    const kid = a as Kid;
+    const sp = app.world.special;
+    if (!kid.no || (sp !== 'halloween' && sp !== 'xmas')) return a.look;
+    const list = sp === 'xmas' ? XMAS_ACC : HALLOWEEN_ACC;
+    const name = list[Number(kid.no) % list.length];
+    const file = app.manifest.char.acc.find((f) => f.includes(name + '.png') || f.endsWith(name + '.png'));
+    return file ? { ...a.look, acc: file } : a.look;
+  }
+
   private ensureTexture(a: Agent, done: (key: string) => void) {
-    const files = LAYERS.map((l) => a.look[l]).filter((f): f is string => !!f);
+    const look = this.lookOf(a);
+    const files = LAYERS.map((l) => look[l]).filter((f): f is string => !!f);
     const key = 'agent:' + a.id + ':' + hash(files.join('|'));
     if (this.textures.exists(key)) { done(key); return; }
     const missing = files.filter((f) => !this.textures.exists(partKey(f)));
@@ -241,7 +260,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private viewFor(a: Agent): View | undefined {
-    const sig = LAYERS.map((l) => a.look[l] ?? '').join('|');
+    const look = this.lookOf(a);
+    const sig = LAYERS.map((l) => look[l] ?? '').join('|');
     let v = this.views.get(a.id);
     if (v && v.lookSig === sig) return v.texKey ? v : undefined;
     if (!v) {
@@ -251,10 +271,10 @@ export class GameScene extends Phaser.Scene {
         shadow: this.add.ellipse(0, 0, 10, 4, 0x000000, 0.25),
         name: this.add.text(0, 0, '', style).setOrigin(0.5, 1).setScale(TEXT_SCALE),
         bubble: this.makeBubble(),
-        zzz: this.add.text(0, 0, 'z z', { ...style, fontSize: '28px', color: '#cfe3ff' }).setOrigin(0, 1).setScale(TEXT_SCALE),
+        zzz: this.add.image(0, 0, 'fx:zzz').setOrigin(0, 1).setScale(0.6),
         texKey: '', lookSig: sig, animKey: '',
       };
-      for (const t of [v.name, v.zzz]) t.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      v.name.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
       this.views.set(a.id, v);
     }
     v.lookSig = sig;
@@ -400,11 +420,6 @@ export class GameScene extends Phaser.Scene {
     const ak = this.animFor(v, a);
     if (ak !== v.animKey) { v.sprite.play(ak); v.animKey = ak; }
     const headY = y - lift + sit - (a.state === 'down' ? 12 : 30 * sy);
-    // 萬聖節變裝、聖誕帽
-    const sp = app.world.special;
-    const hatIcon = kid.no && (sp === 'halloween' || sp === 'xmas') ? (sp === 'xmas' ? '🎅' : COSTUMES[Number(kid.no) % COSTUMES.length]) : '';
-    if (hatIcon && !v.hat) { v.hat = this.add.text(0, 0, hatIcon, { fontSize: '40px' }).setOrigin(0.5, 1).setScale(0.18); v.hat.texture.setFilter(Phaser.Textures.FilterMode.LINEAR); }
-    if (v.hat) { v.hat.setVisible(!!hatIcon && a.state !== 'down'); if (hatIcon) v.hat.setText(hatIcon).setPosition(x, headY + 7).setDepth(y + 0.6); }
     v.name.setText(label).setPosition(x, headY).setDepth(2e6 + y);
     if (a.bubble) {
       this.setBubble(v.bubble, label, a.bubble.text, a.id.startsWith('T'));
@@ -428,10 +443,10 @@ export class GameScene extends Phaser.Scene {
       if (!t) { t = this.add.text(0, 0, icon, { fontSize: size + 'px' }).setOrigin(0.5, 1).setScale(TEXT_SCALE); t.texture.setFilter(Phaser.Textures.FilterMode.LINEAR); this.things.set(id, t); }
       t.setText(icon).setPosition(x * T, y * T).setDepth(y * T + 0.5);
     };
-    const putImg = (id: string, key: string, x: number, y: number, scale: number) => {
+    const putImg = (id: string, key: string, x: number, y: number, scale: number, ns = 'obj:') => {
       alive.add(id);
       let t = this.things.get(id) as Phaser.GameObjects.Image | undefined;
-      if (!t) { t = this.add.image(0, 0, 'obj:' + key).setOrigin(0.5, 1).setScale(scale); this.things.set(id, t); }
+      if (!t) { t = this.add.image(0, 0, ns + key).setOrigin(0.5, 1).setScale(scale); this.things.set(id, t); }
       t.setPosition(x * T, y * T).setDepth(y * T + 0.5);
     };
     for (const it of w.items) {
@@ -441,7 +456,21 @@ export class GameScene extends Phaser.Scene {
       if (this.textures.exists('obj:' + key)) putImg('i' + it.id, key, it.x, it.y + 0.35, it.kind === 'toy' ? 0.6 : it.kind === 'ball' ? 0.8 : 0.85);
       else put('i' + it.id, ITEM_INFO[it.kind].icon, it.x, it.y + 0.2, 36);
     }
-    for (const c of w.critters) put('c' + c.id, c.kind === 'roach' ? '🪳' : '🐕', c.x, c.y + 0.2, c.kind === 'roach' ? 30 : 56);
+    for (const c of w.critters) {
+      if (c.kind === 'roach') { putImg('c' + c.id, 'roach', c.x, c.y + 0.2, 0.8, 'fx:'); continue; }
+      // 一群鴿子
+      for (const [i, dx, dy] of [[0, 0, 0], [1, -0.9, 0.5], [2, 0.8, 0.7]] as const) {
+        const id = 'c' + c.id + '_' + i;
+        alive.add(id);
+        let sp = this.things.get(id) as Phaser.GameObjects.Sprite | undefined;
+        if (!sp) {
+          if (!this.anims.exists('pigeon')) this.anims.create({ key: 'pigeon', frames: this.anims.generateFrameNumbers('fx:pigeon', { start: 0, end: 5 }), frameRate: 6, repeat: -1 });
+          sp = this.add.sprite(0, 0, 'fx:pigeon').setOrigin(0.5, 1).play({ key: 'pigeon', startFrame: i * 2 });
+          this.things.set(id, sp);
+        }
+        sp.setPosition((c.x + dx) * T, (c.y + dy) * T).setDepth((c.y + dy) * T).setFlipX(c.tx < c.x);
+      }
+    }
     for (const [id, t] of this.things) if (!alive.has(id)) { t.destroy(); this.things.delete(id); }
   }
 
@@ -451,10 +480,9 @@ export class GameScene extends Phaser.Scene {
       this.seenFx.add(e);
       if (SOUND_FX.has(e.type) && app.speed <= 4 && !app.paused) playSound(e.type);
       const icon = FX_ICON[e.type];
-      if (!icon) continue;
+      if (!icon || !this.textures.exists('fx:' + icon)) continue;
       const x = e.x * T, y = e.y * T;
-      const t = this.add.text(x, y, icon, { fontSize: e.big ? '96px' : '40px' }).setOrigin(0.5).setScale(TEXT_SCALE).setDepth(4e6);
-      t.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      const t = this.add.image(x, y, 'fx:' + icon).setOrigin(0.5).setScale(e.big ? 1.6 : 0.75).setDepth(4e6);
       if (e.big) {
         t.setY(y - 30);
         this.tweens.add({ targets: t, y: y - 4, duration: 260, ease: 'Bounce.easeOut', onComplete: () => this.tweens.add({ targets: t, alpha: 0, delay: 900, duration: 500, onComplete: () => t.destroy() }) });

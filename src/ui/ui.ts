@@ -14,12 +14,12 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const nameOf = (k: Kid) => k.name ?? `${k.no}號`;
 
 const COMMANDS: [string, string, string][] = [
-  ['study', '📖 認真讀書', '上課更專心，下課回座位複習'],
-  ['sleep', '😴 睡一下', '趴在桌上睡覺，恢復體力（上課睡會被罵）'],
-  ['seat', '🪑 回座位', '回到座位乖乖坐好'],
-  ['play', '⚽ 去玩', '下課去操場玩'],
-  ['calm', '🤝 不要吵架', '消氣，停止吵架或捉弄'],
-  ['friend', '👋 交朋友', '去找比較不熟的同學聊天'],
+  ['study', '認真讀書', '上課更專心，下課回座位複習'],
+  ['sleep', '睡一下', '趴在桌上睡覺，恢復體力（上課睡會被罵）'],
+  ['seat', '回座位', '回到座位乖乖坐好'],
+  ['play', '去玩', '下課去操場玩'],
+  ['calm', '不要吵架', '消氣，停止吵架或捉弄'],
+  ['friend', '交朋友', '去找比較不熟的同學聊天'],
 ];
 
 const SUBJECT_COLOR: Record<string, string> = { 國語: '#ff8a7a', 數學: '#6ba8ff', 英語: '#ffd45c', 自然: '#7ddc8a', 社會: '#f783ac', 體育: '#b197fc' };
@@ -32,29 +32,29 @@ export function initUI() {
     <div id="topbar">
       <div class="clock"><span id="week"></span><b id="time"></b><span id="seg"></span></div>
       <div class="speed">
-        <button data-speed="0" title="暫停（空白鍵）">⏸</button>
-        <button data-speed="1" title="1 倍速">▶</button>
-        <button data-speed="2" title="2 倍速">▶▶</button>
+        <button data-speed="0" title="暫停（空白鍵）">暫停</button>
+        <button data-speed="1" title="1 倍速">1×</button>
+        <button data-speed="2" title="2 倍速">2×</button>
         <button data-speed="4" title="4 倍速">4×</button>
         <button data-speed="8" title="8 倍速">8×</button>
-        <button id="btn-skip" title="直接跳到今天放學，進入晚上">⏭ 跳過今日</button>
+        <button id="btn-skip" title="直接跳到今天放學，進入晚上">跳過今日</button>
       </div>
       <div class="tools">
-        <button id="btn-items" title="放道具">🎁 道具</button>
+        <button id="btn-items" title="放道具"><img class="px" src="assets/fx/gift.png" alt="">道具</button>
         <button id="btn-report" title="班級週報">週報</button>
         <button id="btn-grades" title="全班成績">成績單</button>
         <button id="btn-names" title="顯示名字">名字</button>
         <button id="btn-log" title="事件日誌">日誌</button>
-        <button id="btn-sound" title="音效">🔊</button>
+        <button id="btn-sound" title="音效">音效</button>
         <button id="btn-menu" title="選單">☰</button>
       </div>
     </div>
     <div id="menu" hidden>
-      <button data-act="save">💾 存檔</button>
-      <button data-act="export">📤 匯出存檔</button>
-      <button data-act="import">📥 匯入存檔</button>
-      <button data-act="new">🏫 重新開學</button>
-      <button data-act="help">❓ 操作說明</button>
+      <button data-act="save">存檔</button>
+      <button data-act="export">匯出存檔</button>
+      <button data-act="import">匯入存檔</button>
+      <button data-act="new">重新開學</button>
+      <button data-act="help">操作說明</button>
     </div>
     <aside id="panel" hidden></aside>
     <section id="log" class="collapsed">
@@ -64,15 +64,15 @@ export function initUI() {
     <div id="itembar" hidden>${(Object.entries(ITEM_INFO) as [ItemKind, { icon: string; name: string }][]).map(([k, v]) => `<button data-item="${k}" title="放${v.name}">${app.manifest.objects['i_' + k] ? `<img src="assets/${app.manifest.objects['i_' + k].file}" alt="">` : v.icon}<small>${v.name}</small></button>`).join('')}</div>
     <div id="gradebook" class="modal" hidden></div>
     <div id="report" class="modal" hidden></div>
-    <div id="night" hidden><div class="moon">🌙</div><p id="night-text"></p></div>
+    <div id="night" hidden><div class="moon"><img class="px" src="assets/fx/moon.png" alt=""></div><p id="night-text"></p></div>
     <div id="help" class="modal" hidden>
       <h3>六年丙班觀察日記</h3>
       <ul>
         <li><b>觀察</b>：點學生看他在做什麼、心情、成績折線圖。</li>
-        <li><b>命名</b>：學生一開始只有座號，在面板點 ✏️ 幫他取名字。</li>
+        <li><b>命名</b>：學生一開始只有座號，在面板點「改名」幫他取名字。</li>
         <li><b>下指令</b>：面板上有「認真讀書」「睡一下」等按鈕，學生不一定會聽話。</li>
         <li><b>抓起來</b>：電腦按住學生拖曳；手機長按再拖。放開就會落回地面。</li>
-        <li><b>放道具</b>：按「🎁 道具」選球、零食、紙條或玩具，再點地圖放下，看誰會去撿。</li>
+        <li><b>放道具</b>：按「道具」選球、零食、紙條或玩具，再點地圖放下，看誰會去撿。</li>
         <li><b>週報、日記</b>：每週五放學後會出週報；點學生可以看他的小日記和人際關係。</li>
         <li><b>行事曆</b>：第 4 週星期二班親會；段考後幾週有運動會；萬聖節、聖誕節和校外教學也會出現；大約每兩週會去視聽教室聽一場講座。</li>
         <li><b>時間</b>：依課表上課，一節課 5 分鐘、下課 2.5 分鐘。晚上和週末會自動跳過，可以用 2×～8× 快轉，或按「⏭ 跳過今日」（N 鍵）直接到放學。</li>
@@ -203,15 +203,15 @@ function refreshTop() {
   $('#time').textContent = w.clockText();
   const seg = w.segment;
   const sp = w.special ? SPECIAL_NAME[w.special] + ' ' : '';
-  const rain = w.weather === 'rain' ? '🌧 ' : '';
-  $('#seg').textContent = w.test ? `📝 ${w.test.subject}${w.test.kind === 'quiz' ? '小考' : w.test.kind === 'eval' ? '評量' : w.test.kind === 'midterm' ? '期中考' : '期末考'}`
-    : w.tripOut ? `🚌 校外教學中（${w.tripPlace}）`
-    : w.assemblyOn ? '🇹🇼 朝會升旗'
+  const rain = w.weather === 'rain' ? '雨天・' : '';
+  $('#seg').textContent = w.test ? `考試中：${w.test.subject}${w.test.kind === 'quiz' ? '小考' : w.test.kind === 'eval' ? '評量' : w.test.kind === 'midterm' ? '期中考' : '期末考'}`
+    : w.tripOut ? `校外教學中（${w.tripPlace}）`
+    : w.assemblyOn ? '朝會升旗'
     : seg?.type === 'lunch' && w.menu ? `${rain}午餐：${w.menu.join('、')}`
     : seg?.type === 'arrive' && w.clock < w.studyAt ? `${rain}到校・打掃時間`
     : seg?.type === 'arrive' && w.meetingOn ? `${rain}早自修（老師開會中）`
     : `${rain}${sp}${w.programLabel ?? seg?.label ?? ''}`;
-  $('#btn-sound').textContent = soundEnabled() ? '🔊' : '🔇';
+  $('#btn-sound').textContent = soundEnabled() ? '音效：開' : '音效：關';
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((b) => {
     const s = Number(b.dataset.speed);
     b.classList.toggle('on', s === 0 ? app.paused : !app.paused && app.speed === s);
@@ -268,7 +268,7 @@ function bar(label: string, v: number, cls: string) {
   const pct = Math.max(0, Math.min(100, v));
   return `<div class="bar ${cls}"><span>${label}</span><div><i style="width:${pct.toFixed(1)}%"></i></div></div>`;
 }
-const moodFace = (m: number) => (m >= 80 ? '😄' : m >= 60 ? '🙂' : m >= 40 ? '😐' : m >= 20 ? '😟' : '😫');
+const moodFace = (m: number) => `<img class="px" src="assets/fx/${m >= 80 ? 'heart' : m >= 60 ? 'blush' : m >= 40 ? 'music' : m >= 20 ? 'drop' : 'anger'}.png" alt="">`;
 
 function doing(k: Kid): string {
   if (!k.present) return app.world.segment ? '還沒到學校' : '在家';
@@ -316,8 +316,8 @@ function renderPanel(force: boolean) {
   const tabs = GRADED.map((s) => `<button data-subj="${s}" class="${s === chartSubject ? 'on' : ''}" style="--c:${SUBJECT_COLOR[s]}">${s}</button>`).join('');
   panel.innerHTML = `
     <header>
-      <div class="name"><b>${esc(nameOf(k))}</b>${k.name ? `<small>${k.no}號</small>` : ''}<button id="p-rename" title="命名">✏️</button></div>
-      <div class="actions"><button id="p-looks" title="編輯樣貌">🎨</button><button id="p-follow" class="${app.follow ? 'on' : ''}" title="鏡頭跟隨">🎥</button><button id="p-close" title="關閉">✕</button></div>
+      <div class="name"><b>${esc(nameOf(k))}</b>${k.name ? `<small>${k.no}號</small>` : ''}<button id="p-rename" title="命名">改名</button></div>
+      <div class="actions"><button id="p-looks" title="編輯樣貌">外觀</button><button id="p-follow" class="${app.follow ? 'on' : ''}" title="鏡頭跟隨">跟隨</button><button id="p-close" title="關閉">✕</button></div>
     </header>
     <p class="sub">${k.sex === 'M' ? '男生' : '女生'}・六年丙班</p>
     <p class="doing">${moodFace(k.mood)} ${esc(doing(k))}</p>
@@ -333,7 +333,7 @@ function renderPanel(force: boolean) {
     <div class="chips">${together}</div>
     <h4>人際關係</h4>
     <div class="chips">${rels(k)}</div>
-    <h4>📔 小日記</h4>
+    <h4>小日記</h4>
     <ol class="story diary">${diary(k)}</ol>
     <h4>最近的事</h4>
     <ol class="story">${story}</ol>`;
@@ -342,8 +342,8 @@ function renderPanel(force: boolean) {
 function rels(k: Kid): string {
   const w = app.world;
   const others = w.kids.filter((o) => o !== k).map((o) => [o, w.liking(k.no, o.no)] as const).sort((a, b) => b[1] - a[1]);
-  const good = others.filter(([, v]) => v > 0.3).slice(0, 3).map(([o]) => `<span class="chip pos" data-kid="${o.no}">💚 ${esc(nameOf(o))}</span>`);
-  const bad = others.filter(([, v]) => v < -0.15).slice(-2).reverse().map(([o]) => `<span class="chip neg" data-kid="${o.no}">💢 ${esc(nameOf(o))}</span>`);
+  const good = others.filter(([, v]) => v > 0.3).slice(0, 3).map(([o]) => `<span class="chip pos" data-kid="${o.no}"><img class="px" src="assets/fx/heart.png" alt="">${esc(nameOf(o))}</span>`);
+  const bad = others.filter(([, v]) => v < -0.15).slice(-2).reverse().map(([o]) => `<span class="chip neg" data-kid="${o.no}"><img class="px" src="assets/fx/anger.png" alt="">${esc(nameOf(o))}</span>`);
   return [...good, ...bad].join('') || '<span class="chip muted">還看不出來</span>';
 }
 
@@ -370,10 +370,10 @@ function renderReport() {
   reportIdx = Math.max(0, Math.min(list.length - 1, reportIdx));
   const r: Report = list[reportIdx];
   const w = app.world;
-  const items = r.items.map((it) => `<li${it.who[0] ? ` data-kid="${it.who[0]}"` : ''}><span class="rp-icon">${it.icon}</span><div><b>${esc(it.title)}</b><p>${esc(rewriteNames(it.text, w))}</p></div></li>`).join('');
+  const items = r.items.map((it) => `<li${it.who[0] ? ` data-kid="${it.who[0]}"` : ''}><span class="rp-icon"><img class="px" src="assets/fx/${it.icon}.png" alt=""></span><div><b>${esc(it.title)}</b><p>${esc(rewriteNames(it.text, w))}</p></div></li>`).join('');
   box.innerHTML = `
     <header><button id="rp-prev" ${reportIdx === 0 ? 'disabled' : ''}>‹</button><h3>六丙週報・第${r.semester > 1 ? `${r.semester}學期 ` : ''}${r.semWeek}週</h3><button id="rp-next" ${reportIdx >= list.length - 1 ? 'disabled' : ''}>›</button><button id="rp-close">✕</button></header>
-    <p class="rp-head">📰 ${esc(rewriteNames(r.headline, w))}</p>
+    <p class="rp-head">${esc(rewriteNames(r.headline, w))}</p>
     <ol class="rp-list">${items}</ol>
     <p class="muted">點一個項目可以直接看那位學生。</p>`;
 }
@@ -400,7 +400,7 @@ function renderGradebook() {
 function startRename(k: Kid) {
   renaming = true;
   const box = $('#panel .name');
-  box.innerHTML = `<input id="p-name" maxlength="10" placeholder="${k.no}號" value="${esc(k.name ?? '')}" /><button id="p-ok">✔</button>`;
+  box.innerHTML = `<input id="p-name" maxlength="10" placeholder="${k.no}號" value="${esc(k.name ?? '')}" /><button id="p-ok">確定</button>`;
   const input = $<HTMLInputElement>('#p-name');
   input.focus();
   const done = (ok: boolean) => {

@@ -95,7 +95,7 @@ function render() {
     <header><h3>編輯樣貌：${current.name ?? current.no + '號'}</h3><button data-act="cancel">✕</button></header>
     <canvas id="look-prev" width="256" height="128"></canvas>
     <div class="lrows">${rows}</div>
-    <footer><button data-act="random">🎲 隨機</button><span></span><button data-act="cancel">取消</button><button data-act="ok" class="on">完成</button></footer>`;
+    <footer><button data-act="random">隨機</button><span></span><button data-act="cancel">取消</button><button data-act="ok" class="on">完成</button></footer>`;
   box.querySelectorAll<HTMLElement>('[data-sw]').forEach((el) => { swatch(el.dataset.sw!).then((c) => (el.style.background = c)); });
   drawPreview();
 }

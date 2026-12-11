@@ -1,6 +1,6 @@
 /**
  * 特別的日子（運動會、校外教學、班親會、萬聖節、聖誕節）、
- * 隨機小事件（蟑螂、停電、地震演練、小狗、下雨）、分組實驗。
+ * 隨機小事件（蟑螂、停電、地震演練、鴿子、下雨）、分組實驗。
  */
 import type { School, Kid, Agent } from './world';
 import type { Segment } from './schedule';
@@ -13,8 +13,7 @@ export type SpecialKind = 'sports' | 'trip' | 'parents' | 'halloween' | 'xmas';
 export interface Critter { id: number; kind: 'roach' | 'dog'; x: number; y: number; tx: number; ty: number; until: number; bounds: { x0: number; y0: number; x1: number; y1: number } }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-export const SPECIAL_NAME: Record<SpecialKind, string> = { sports: '🏃 運動會', trip: '🚌 校外教學', parents: '👪 班親會', halloween: '🎃 萬聖節', xmas: '🎄 聖誕節' };
-export const COSTUMES = ['🎃', '👻', '🧛', '🧙', '🦇', '💀', '🐱', '🧟'];
+export const SPECIAL_NAME: Record<SpecialKind, string> = { sports: '運動會', trip: '校外教學', parents: '班親會', halloween: '萬聖節', xmas: '聖誕節' };
 const TRIP_PLACES = ['科學教育館', '動物園', '休閒農場', '美術館', '天文館', '自然科學博物館', '海洋館'];
 
 // ---------- 行事曆 ----------
@@ -50,7 +49,7 @@ export function planDay(w: School) {
     const kind = r.pick(['roach', 'blackout', 'drill', 'dog'] as const);
     w.dayEvent = { kind, period: kind === 'dog' ? r.int(1, 4) : r.int(2, 5), done: false };
   }
-  if (w.special) w.addLog('world', [], `今天是${SPECIAL_NAME[w.special].slice(3)}！`);
+  if (w.special) w.addLog('world', [], `今天是${SPECIAL_NAME[w.special]}！`);
   if (w.weather === 'rain') w.addLog('world', [], '今天下雨，下課不能去操場。');
   for (const k of w.kids) {
     if (w.special === 'halloween') note(k, `今天萬聖節，大家都變裝了！`, 1.5);
@@ -515,25 +514,25 @@ export function runEvent(w: School, kind: 'roach' | 'blackout' | 'drill' | 'dog'
       const g = w.map.gate;
       const c: Critter = { id: ++w.critSeq, kind: 'dog', x: g.x, y: g.y, tx: g.x, ty: g.y - 6, until: w.clock + 70, bounds: { x0: 2, y0: w.map.court.y0 - 2, x1: 44, y1: g.y } };
       w.critters.push(c);
-      w.addLog('event', [], '一隻小狗跑進了操場！');
-      scene(w, '小狗跑進操場，大家搶著摸', 3, []);
+      w.addLog('event', [], '一群鴿子飛進了操場！');
+      scene(w, '一群鴿子飛進操場，大家圍過去看', 3, []);
       w.later.push({ at: w.clock + 8, fn: () => {
         for (const k of w.kids) {
           if (!k.present || k.state !== 'normal' || w.inClassroom(k) || w.dist(k, c) > 18 || w.weather === 'rain') continue;
-          if (k.no === '18') { w.sayText(k, '好可怕……', 2.5); continue; }
+          if (k.no === '18') { w.sayText(k, '鴿子好可怕……', 2.5); continue; }
           if (!r.chance(0.6)) continue;
-          w.setTask(k, { kind: 'dogWatch', label: '去看小狗', dest: { x: c.x + r.range(-1.5, 1.5), y: c.y + r.range(-1, 1.2) }, phase: 'go', until: w.clock + r.range(25, 45) });
-          note(k, '下課有小狗跑進操場，好可愛！', 1.5);
+          w.setTask(k, { kind: 'dogWatch', label: '去看鴿子', dest: { x: c.x + r.range(-1.5, 1.5), y: c.y + r.range(-1, 1.2) }, phase: 'go', until: w.clock + r.range(25, 45) });
+          note(k, '下課有一群鴿子飛進操場，大家都跑去看。', 1.5);
         }
       } });
       w.later.push({ at: c.until - 12, fn: () => { c.tx = g.x; c.ty = g.y + 2; c.bounds = { x0: 0, y0: 0, x1: w.map.w, y1: w.map.h }; } });
-      w.later.push({ at: c.until, fn: () => { w.critters = w.critters.filter((x) => x !== c); w.addLog('event', [], '小狗跑出校門了。'); } });
+      w.later.push({ at: c.until, fn: () => { w.critters = w.critters.filter((x) => x !== c); w.addLog('event', [], '鴿子飛走了。'); } });
       break;
     }
   }
 }
 
-/** 蟑螂、小狗亂跑 */
+/** 蟑螂、鴿子亂跑 */
 export function updateCritters(w: School, dt: number) {
   const r = w.rng;
   for (const c of w.critters) {

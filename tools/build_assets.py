@@ -351,6 +351,35 @@ for key, (folder, num) in {'c_stool': ('7_Art_Singles', 30), 'c_bonsai': ('7_Art
     im = single(folder, '', num)
     manifest['objects'][key] = {'file': save(im, f'obj/{key}.png'), 'w': im.width, 'h': im.height}
 
+# ---------- 像素圖示（取代 emoji）----------
+ui_full = [n for n in int_names if n.endswith('4_User_Interface_Elements/UI_16x16.png')][0]
+ui = load(inte, ui_full)
+FX_CROPS = {
+    'heart': (98, 11, 110, 25), 'question': (130, 8, 142, 25), 'excl': (146, 11, 158, 25), 'shout': (162, 11, 174, 25),
+    'zzz': (178, 10, 190, 24), 'music': (194, 10, 207, 25), 'blush': (242, 11, 254, 25), 'gloom': (274, 10, 287, 25),
+    'hammer': (66, 42, 79, 57), 'sparkle': (82, 43, 94, 57), 'notes': (194, 42, 207, 57), 'sun': (226, 42, 239, 57),
+    'drop': (242, 41, 255, 58), 'mail': (258, 42, 270, 56), 'anger': (177, 136, 192, 153), 'hit': (162, 136, 175, 152),
+    'dots': (209, 81, 222, 96), 'moon': (226, 10, 239, 25),
+}
+manifest['fx'] = {}
+for name, box in FX_CROPS.items():
+    manifest['fx'][name] = save(ui.crop(box), f'fx/{name}.png')
+for name, (folder, num) in {'ball_basket': ('6_Music_and_Sport', 245), 'ball_soccer': ('6_Music_and_Sport', 87), 'ball_hand': ('6_Music_and_Sport', 86),
+                            'gift': ('10_Birthday_Party_Singles', 1)}.items():
+    im = single(folder, '', num); bb = im.getbbox(); manifest['fx'][name] = save(im.crop(bb) if bb else im, f'fx/{name}.png')
+# 蟑螂：素材裡沒有，依同樣的像素風畫一隻
+def draw_roach():
+    im = Image.new('RGBA', (12, 9)); d = ImageDraw.Draw(im)
+    ol = (36, 22, 14, 255); body = (122, 64, 30, 255); hi = (170, 100, 52, 255)
+    for (x0, y0, x1, y1) in [(1, 1, 3, 3), (1, 7, 3, 5), (5, 0, 5, 2), (5, 8, 5, 6), (8, 1, 10, 3), (8, 7, 10, 5)]:
+        d.line([x0, y0, x1, y1], fill=ol)
+    d.ellipse([2, 2, 9, 6], fill=ol); d.ellipse([3, 3, 8, 5], fill=body); d.line([4, 3, 7, 3], fill=hi)
+    d.ellipse([9, 3, 11, 5], fill=ol); d.line([11, 3, 11, 0], fill=ol); d.line([11, 5, 11, 8], fill=ol)
+    return im
+manifest['fx']['roach'] = save(draw_roach(), 'fx/roach.png')
+pig = [n for n in ext_names if n.endswith('Animated_sheets_16x16/Pigeon_16x16.png')]
+if pig: manifest['fx']['pigeon'] = save(load(ext, pig[0]), 'fx/pigeon.png')
+
 alt = load(inte, '3_Animated_objects/16x16/spritesheets/animated_blood_altar.png')
 manifest['objects']['altar'] = {'file': save(alt, 'obj/altar.png'), 'w': 48, 'h': 64, 'frames': alt.width // 48}
 
