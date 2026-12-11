@@ -36,7 +36,7 @@ interface View {
   lookSig: string;
   animKey: string;
   side?: 'sit' | 'sleep' | 'down';
-  blanket?: Phaser.GameObjects.Rectangle;
+  blanket?: Phaser.GameObjects.Image;
   sideDir?: number;
   hat?: Phaser.GameObjects.Text;
 }
@@ -81,11 +81,11 @@ export class GameScene extends Phaser.Scene {
   preload() {
     const m = app.manifest;
     for (const k of ['grass', 'dirt', 'floor_wood', 'floor_corridor', 'wall']) this.load.image('tile:' + k, 'assets/' + m.tiles[k]);
-    const used = new Set([...Object.values(PROPS).map((p) => p.sprite), 'c_chair', 'c_stool']);
+    const used = new Set([...Object.values(PROPS).map((p) => p.sprite), 'c_chair', 'c_stool', 'i_ball', 'i_snack', 'i_note', 'i_toy', 'blanket_b', 'blanket_p']);
     for (const [key, o] of Object.entries(m.objects)) if (used.has(key)) this.load.image('obj:' + key, 'assets/' + o.file);
   }
 
-  private things = new Map<string, Phaser.GameObjects.Text>();
+  private things = new Map<string, Phaser.GameObjects.Text | Phaser.GameObjects.Image>();
   private rain?: Phaser.GameObjects.TileSprite;
   private dark?: Phaser.GameObjects.Rectangle;
 
@@ -386,7 +386,9 @@ export class GameScene extends Phaser.Scene {
     const sitting = !!seat && (a.anim === 'desk' || a.anim === 'deskSleep' || a.anim === 'phone') && Math.abs(a.x - seat.x) < 0.3 && Math.abs(a.y - seat.y) < 0.3;
     // 坐在桌子側邊（實驗桌）：用側坐的動作
     const side = sitting && (seat!.face === 0 || seat!.face === 2);
-    const sit = sitting && !side ? (seat!.face === 3 ? 9 : SIT_DY) : 0;
+    // 老師開會時坐在視聽教室的椅子上
+    const meeting = !kid.no && a.task?.label === '開會' && a.task.phase === 'do';
+    const sit = meeting ? SIT_DY : sitting && !side ? (seat!.face === 3 ? 9 : SIT_DY) : 0;
     v.side = side ? (a.anim === 'deskSleep' ? 'sleep' : 'sit') : sitting && seat!.face === 3 && a.anim !== 'phone' ? 'down' : undefined;
     v.sideDir = seat?.face ?? 0;
     v.sprite.setPosition(x, y - lift + sit).setScale(sx, sy);
@@ -410,8 +412,8 @@ export class GameScene extends Phaser.Scene {
     } else v.bubble.box.setVisible(false);
     // 12 午休蓋的棉被
     const onFloor = kid.no !== undefined && kid.task?.kind === 'floorNap' && kid.task.phase === 'do';
-    if (onFloor && !v.blanket) v.blanket = this.add.rectangle(0, 0, 13, 11, 0x8fb8e8).setStrokeStyle(1, 0x3d5a80).setOrigin(0.5, 1);
-    if (v.blanket) { v.blanket.setVisible(onFloor); if (onFloor) v.blanket.setPosition(x, y + 1).setDepth(y + 1); }
+    if (onFloor && !v.blanket) v.blanket = this.add.image(0, 0, 'obj:' + (kid.no === '17' ? 'blanket_p' : 'blanket_b')).setOrigin(0.5, 1).setScale(0.5, 0.42);
+    if (v.blanket) { v.blanket.setVisible(onFloor); if (onFloor) v.blanket.setPosition(x, y + 2).setDepth(y + 1); }
     const sleeping = a.anim === 'deskSleep' || (a.anim === 'sleep' && (a as Kid).no !== undefined);
     v.zzz.setVisible(sleeping && !a.bubble);
     if (sleeping) v.zzz.setPosition(x + 3, headY + 3 + Math.sin(this.time.now / 400) * 1.5).setDepth(2e6 + y + 1);
@@ -422,14 +424,22 @@ export class GameScene extends Phaser.Scene {
     const alive = new Set<string>();
     const put = (id: string, icon: string, x: number, y: number, size = 40) => {
       alive.add(id);
-      let t = this.things.get(id);
+      let t = this.things.get(id) as Phaser.GameObjects.Text | undefined;
       if (!t) { t = this.add.text(0, 0, icon, { fontSize: size + 'px' }).setOrigin(0.5, 1).setScale(TEXT_SCALE); t.texture.setFilter(Phaser.Textures.FilterMode.LINEAR); this.things.set(id, t); }
       t.setText(icon).setPosition(x * T, y * T).setDepth(y * T + 0.5);
+    };
+    const putImg = (id: string, key: string, x: number, y: number, scale: number) => {
+      alive.add(id);
+      let t = this.things.get(id) as Phaser.GameObjects.Image | undefined;
+      if (!t) { t = this.add.image(0, 0, 'obj:' + key).setOrigin(0.5, 1).setScale(scale); this.things.set(id, t); }
+      t.setPosition(x * T, y * T).setDepth(y * T + 0.5);
     };
     for (const it of w.items) {
       const holder = it.heldBy ? w.kid(it.heldBy) : undefined;
       if (holder && !holder.present) continue;
-      put('i' + it.id, ITEM_INFO[it.kind].icon, it.x, it.y + 0.2, 36);
+      const key = 'i_' + it.kind;
+      if (this.textures.exists('obj:' + key)) putImg('i' + it.id, key, it.x, it.y + 0.35, it.kind === 'toy' ? 0.6 : it.kind === 'ball' ? 0.8 : 0.85);
+      else put('i' + it.id, ITEM_INFO[it.kind].icon, it.x, it.y + 0.2, 36);
     }
     for (const c of w.critters) put('c' + c.id, c.kind === 'roach' ? '🪳' : '🐕', c.x, c.y + 0.2, c.kind === 'roach' ? 30 : 56);
     for (const [id, t] of this.things) if (!alive.has(id)) { t.destroy(); this.things.delete(id); }

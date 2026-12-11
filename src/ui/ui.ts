@@ -61,7 +61,7 @@ export function initUI() {
       <header><span>事件日誌</span><button id="log-filter">全部</button></header>
       <ol id="log-list"></ol>
     </section>
-    <div id="itembar" hidden>${(Object.entries(ITEM_INFO) as [ItemKind, { icon: string; name: string }][]).map(([k, v]) => `<button data-item="${k}" title="放${v.name}">${v.icon}<small>${v.name}</small></button>`).join('')}</div>
+    <div id="itembar" hidden>${(Object.entries(ITEM_INFO) as [ItemKind, { icon: string; name: string }][]).map(([k, v]) => `<button data-item="${k}" title="放${v.name}">${app.manifest.objects['i_' + k] ? `<img src="assets/${app.manifest.objects['i_' + k].file}" alt="">` : v.icon}<small>${v.name}</small></button>`).join('')}</div>
     <div id="gradebook" class="modal" hidden></div>
     <div id="report" class="modal" hidden></div>
     <div id="night" hidden><div class="moon">🌙</div><p id="night-text"></p></div>
@@ -104,9 +104,9 @@ export function initUI() {
     if (!k) return;
     app.placing = app.placing === k ? null : k;
     refreshItems();
-    if (app.placing) toast(`點地圖放下${ITEM_INFO[k].icon}${ITEM_INFO[k].name}（Esc 取消）`);
+    if (app.placing) toast(`點地圖放下${ITEM_INFO[k].name}（Esc 取消）`);
   });
-  app.on('placed', (k) => { toast(k ? `放下了${ITEM_INFO[k as ItemKind].icon}，看看誰會去撿` : '那裡不能放'); refreshItems(); });
+  app.on('placed', (k) => { toast(k ? `放下了${ITEM_INFO[k as ItemKind].name}，看看誰會去撿` : '那裡不能放'); refreshItems(); });
   $('#btn-report').addEventListener('click', () => { const r = $('#report'); if (!r.hidden) { r.hidden = true; return; } reportIdx = app.world.reports.length - 1; renderReport(); });
   $('#report').addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
@@ -208,6 +208,7 @@ function refreshTop() {
     : w.tripOut ? `🚌 校外教學中（${w.tripPlace}）`
     : w.assemblyOn ? '🇹🇼 朝會升旗'
     : seg?.type === 'lunch' && w.menu ? `${rain}午餐：${w.menu.join('、')}`
+    : seg?.type === 'arrive' && w.clock < w.studyAt ? `${rain}到校・打掃時間`
     : seg?.type === 'arrive' && w.meetingOn ? `${rain}早自修（老師開會中）`
     : `${rain}${sp}${w.programLabel ?? seg?.label ?? ''}`;
   $('#btn-sound').textContent = soundEnabled() ? '🔊' : '🔇';

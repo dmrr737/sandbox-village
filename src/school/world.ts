@@ -3,7 +3,7 @@ import { findPath, nearestWalkable, Pt } from '../sim/path';
 import { buildSchool, SchoolMap, areaOf, isWalkable, roomAt, RoomId, Seat } from './map';
 import {
   segmentAt, Segment, WEEKDAYS, DAY_START, Subject, GRADED, SEMESTER_WEEKS, MIDTERM_WEEK, FINAL_WEEK,
-  MORNING_QUIZ, EXAM_PERIODS, unitOf,
+  MORNING_QUIZ, EXAM_PERIODS, unitOf, STUDY_START,
   daySegments,
 } from './schedule';
 import { PROFILES, BreakAct, Profile } from './profiles';
@@ -189,6 +189,8 @@ export class School {
   later: { at: number; fn: () => void }[] = [];
   acc = 0;
   trackUntil = 0;
+  /** 早自修開始的時間（之前是打掃時間） */
+  studyAt = 0;
   /** 今天午休去練手球的人、選擇睡覺的人 */
   napTeam = new Set<string>();
   napSleep = new Set<string>();
@@ -478,12 +480,24 @@ export class School {
           k.present = false; k.task = undefined; k.tookQuiz = false; k.scolded = 0;
           k.x = this.map.gate.x + this.rng.range(-1, 1); k.y = this.map.gate.y;
           const late = this.prof(k.no).late && this.rng.chance(0.75);
-          k.arriveAt = late ? this.rng.range(9 * 60, 11 * 60) : seg.start + (TRACK.includes(k.no) ? this.rng.range(0, 8) : this.rng.range(0, 38));
+          // 07:00～08:00 陸陸續續到校（05 慣性遲到除外）
+          k.arriveAt = late ? this.rng.range(9 * 60, 11 * 60)
+            : this.prof(k.no).late ? this.rng.range(STUDY_START + 5, seg.end - 2)
+            : seg.start + (TRACK.includes(k.no) ? this.rng.range(0, 20) : this.rng.range(0, 57));
         }
         this.assemblyOn = false; this.meetingOn = false; this.teacherOut = false;
+        const f8 = (STUDY_START - seg.start) / (seg.end - seg.start);
+        this.studyAt = this.clock + seg.real * f8;
+        const studyReal = seg.real * (1 - f8);
+        // 08:00 打掃時間結束
+        this.later.push({ at: this.studyAt, fn: () => {
+          if (this.seg?.type !== 'arrive') return;
+          if (this.teacher.present && !this.meetingOn) this.sayText(this.teacher, '打掃時間結束，大家回教室早自修！', 3.5);
+          for (const k of this.kids) if (k.task?.kind === 'sweepArea') k.task = undefined;
+        } });
         if (sem >= 2 && MORNING_QUIZ[this.weekday] && this.special !== 'sports' && this.special !== 'trip' && !(this.weekday === 0 && !this.special)) {
           const subject = MORNING_QUIZ[this.weekday];
-          this.later.push({ at: this.clock + seg.real * 0.6, fn: () => this.startTest(subject, 'quiz', seg.real * 0.3) });
+          this.later.push({ at: this.studyAt + studyReal * 0.45, fn: () => this.startTest(subject, 'quiz', studyReal * 0.4) });
         }
         this.teacherTo(this.map.teacherFront, '早自習');
         if (this.weekday === 0) this.offenses = {};
@@ -504,10 +518,8 @@ export class School {
         // 體育老師在操場帶田徑隊，到早自修中段結束（之後回教室，趕得上小考）
         {
           const pe = this.staff.find((x) => x.id === 'T:體育');
-          if (pe) {
-            this.teacherTo({ x: this.map.soccer.x0 - 0.6, y: this.map.soccer.y0 + 3 }, '帶田徑隊', pe);
-          }
-          this.trackUntil = this.clock + seg.real * 0.55;
+          if (pe && this.weekday > 1 && !this.special && this.weather !== 'rain') this.later.push({ at: this.studyAt - 12, fn: () => this.teacherTo({ x: this.map.soccer.x0 - 0.6, y: this.map.soccer.y0 + 3 }, '帶田徑隊', pe) });
+          this.trackUntil = this.studyAt + studyReal * 0.4;
           this.later.push({ at: this.trackUntil, fn: () => {
             for (const k of this.kids) if (k.task?.kind === 'track') k.task = undefined;
             const t = this.staff.find((x) => x.id === 'T:體育');
@@ -705,6 +717,9 @@ export class School {
   beginNight() {
     const fri = this.weekday === 4;
     for (const k of this.kids) { k.present = false; k.task = undefined; k.bubble = undefined; }
+    // 今天還沒跑完的排程不要留到明天
+    this.later = [];
+    this.assemblyOn = false; this.meetingOn = false;
     this.night = { left: NIGHT_SEC, label: fri ? '週末' : '夜晚', weekend: fri };
     writeDiaries(this);
     if (fri) {
@@ -1377,6 +1392,26 @@ export class School {
         if (this.clock >= t.until) this.goGetLunch(k);
         return;
       }
+      case 'sweepArea': {
+        const r = this.rng;
+        const c = t.route?.[0] ?? { x: k.x, y: k.y };
+        if (t.path?.length) { k.anim = 'walk'; this.moveAlong(k, dt, 0.9); }
+        else {
+          k.anim = 'pickup';
+          if ((t.next ?? 0) < this.clock) {
+            t.next = this.clock + r.range(3, 6);
+            for (let i = 0; i < 6; i++) {
+              const p = { x: c.x + r.range(-2.5, 2.5), y: c.y + r.range(-1.8, 1.8) };
+              if (!isWalkable(this.map, Math.floor(p.x), Math.floor(p.y)) || areaOf(p.x, p.y) !== areaOf(c.x, c.y)) continue;
+              t.path = findPath(this.map, k.x, k.y, p.x, p.y, 1500) ?? [];
+              break;
+            }
+            if (r.chance(0.12)) this.sayText(k, r.pick(['（掃地）', '落葉好多……', '好早喔……', '（打哈欠）', k.no === '09' ? '造孽啊，走廊好髒。' : '掃完了沒？']), 2.5);
+          }
+        }
+        if (this.clock >= t.until) k.task = undefined;
+        return;
+      }
       case 'water': case 'trash':
         k.anim = 'pickup';
         if (this.clock >= t.until) k.task = undefined;
@@ -1582,7 +1617,28 @@ export class School {
       if (this.napSleep.has(k.no)) { this.toSeat(k, 'nap', '午休', seg.real); return; }
     }
     // 早自修：01、09 去田徑隊
-    if (seg.type === 'arrive' && TRACK.includes(k.no) && this.clock < this.trackUntil - 10 && this.weather !== 'rain' && !this.special && this.weekday !== 1 && this.weekday !== 0) {
+    // 08:00 以前：打掃時間。01、09 掃教室和走廊，其他人掃校園
+    if (seg.type === 'arrive' && this.clock < this.studyAt - 6 && !this.special) {
+      const r = this.rng;
+      const home = this.map.rooms.home;
+      let zone: { x0: number; y0: number; x1: number; y1: number }, label: string;
+      if (k.no === '01') { zone = { x0: home.x0 + 1, y0: home.y0 + 1, x1: home.x1 - 1, y1: home.y1 }; label = '打掃教室'; }
+      else if (k.no === '09') { zone = { x0: 2, y0: this.map.door.y + 0.6, x1: 38, y1: this.map.door.y + 2.4 }; label = '打掃走廊'; }
+      else {
+        const zones = [
+          { x0: 3, y0: this.map.court.y1 + 1, x1: 16, y1: this.map.gate.y - 2 },
+          { x0: 17, y0: this.map.court.y0, x1: 29, y1: this.map.gate.y - 3 },
+          { x0: 25, y0: this.map.teacherFront.y - 2, x1: 32, y1: this.map.door.y - 2 },
+          { x0: 46, y0: this.map.door.y + 6, x1: 78, y1: this.map.gate.y - 4 },
+        ];
+        zone = r.pick(zones); label = '打掃校園';
+      }
+      let c = this.randomIn(zone);
+      for (let i = 0; i < 8 && !isWalkable(this.map, Math.floor(c.x), Math.floor(c.y)); i++) c = this.randomIn(zone);
+      this.setTask(k, { kind: 'sweepArea', label, dest: c, route: [{ ...c }], phase: 'go', until: this.studyAt, doAnim: 'pickup' });
+      return;
+    }
+    if (seg.type === 'arrive' && TRACK.includes(k.no) && this.clock >= this.studyAt - 6 && this.clock < this.trackUntil - 10 && this.weather !== 'rain' && !this.special && this.weekday !== 1 && this.weekday !== 0) {
       this.setTask(k, { kind: 'track', label: '參加田徑隊（體育老師帶）', dest: { x: this.map.soccer.x0, y: this.map.soccer.y0 }, phase: 'go', until: this.trackUntil });
       return;
     }
@@ -2002,6 +2058,7 @@ export class School {
             this.toOffice(t); continue;
           }
           t.dir = this.inLessonRoom(t) && this.seg?.type === 'class' && t === this.lead ? 3 : t === this.teacher && this.dist(t, this.map.teacherDesk) < 0.5 ? 1 : 3;
+          if (task.face !== undefined) t.dir = task.face;
         }
         continue;
       }

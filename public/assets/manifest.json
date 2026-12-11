@@ -655,6 +655,36 @@
    "w": 16,
    "h": 32
   },
+  "i_ball": {
+   "file": "obj/i_ball.png",
+   "w": 16,
+   "h": 16
+  },
+  "i_snack": {
+   "file": "obj/i_snack.png",
+   "w": 16,
+   "h": 16
+  },
+  "i_note": {
+   "file": "obj/i_note.png",
+   "w": 32,
+   "h": 16
+  },
+  "i_toy": {
+   "file": "obj/i_toy.png",
+   "w": 32,
+   "h": 32
+  },
+  "blanket_b": {
+   "file": "obj/blanket_b.png",
+   "w": 48,
+   "h": 32
+  },
+  "blanket_p": {
+   "file": "obj/blanket_p.png",
+   "w": 48,
+   "h": 32
+  },
   "altar": {
    "file": "obj/altar.png",
    "w": 48,

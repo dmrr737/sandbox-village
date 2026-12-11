@@ -196,7 +196,7 @@ export function mondayAssembly(w: School, seg: Segment) {
   const r = w.rng;
   const overrun = r.chance(0.8);
   const minutes = overrun ? r.int(10, 20) : 0;
-  const startAt = w.clock + seg.real * 0.3;
+  const startAt = w.studyAt + 6;
   const endAt = w.clock + seg.real + (overrun ? minutes * CLASS_SEC / 40 : -12);
   w.assemblyUntil = endAt;
   w.assemblyOn = false;
@@ -244,28 +244,59 @@ export function tuesdayMeeting(w: School, seg: Segment) {
   const r = w.rng;
   const t = w.teacher;
   const av = w.map.rooms.av;
+  const base = w.studyAt;
   w.meetingOn = true;
-  w.later.push({ at: w.clock + 8, fn: () => {
+  // 老師們隨機坐，但每個人一個位子
+  const seats = r.shuffle(av.free!.slice(0, 39));
+  const sit = (a: Agent, label = '開會') => {
+    const p = seats.pop();
+    if (!p) return;
+    w.teacherTo(p, label, a);
+    if (a.task) a.task.face = 1;
+  };
+  w.later.push({ at: base, fn: () => {
     w.sayText(t, '老師要去開會，大家在教室寫作業，不要吵喔！', 4);
-    w.later.push({ at: w.clock + 5, fn: () => w.teacherTo(av.free![r.int(0, 12)], '去視聽教室開會') });
+    w.later.push({ at: w.clock + 5, fn: () => sit(t) });
   } });
   // 老師輪流派一人巡堂
   const pool = w.staff.filter((x) => /^T:(英語|自然|社會|體育|音樂|美勞|本土|資訊)$/.test(x.id));
   const patrol = pool[w.semWeek % pool.length];
   w.patrolId = patrol?.id;
   for (const s of w.staff) {
-    if (!s.present || s.id === 'T:課後' || s.id === 'T:手球') continue;
-    if (s === patrol) continue;
-    const seat = av.free![r.int(0, 25)];
-    w.later.push({ at: w.clock + r.range(5, 25), fn: () => w.teacherTo(seat, s.id === 'T:校長' ? '主持會議' : '開會', s) });
+    if (!s.present || s.id === 'T:課後' || s.id === 'T:手球' || s.id === 'T:校長' || s === patrol) continue;
+    w.later.push({ at: base + r.range(2, 18), fn: () => sit(s) });
   }
+  // 校長主持會議
   const p = w.staff.find((x) => x.id === 'T:校長');
-  if (p?.present) w.later.push({ at: w.clock + 6, fn: () => w.teacherTo(av.front, '主持會議', p) });
-  ['各位老師早安，我們開始開會。', '第一件事，下個月的校外教學……', '再來是段考的出題時間……', '還有，最近學生在走廊奔跑的問題……'].forEach((l, i) =>
-    w.later.push({ at: w.clock + 45 + i * 20, fn: () => { if (p?.present && w.meetingOn) w.sayText(p, l, 5); } }));
+  if (p) {
+    w.later.push({ at: base - 20, fn: () => { if (!p.present) { p.present = true; p.x = w.map.office.x; p.y = w.map.office.y; } } });
+    w.later.push({ at: base + 2, fn: () => w.teacherTo(av.front, '主持會議', p) });
+  }
+  const agenda = [
+    '各位老師早安，我們開始開會。',
+    '第一件事，教務處報告：段考命題請在下週五前交到教務處。',
+    '學務處報告：最近學生在走廊奔跑的情況很多，請各班多提醒。',
+    '總務處報告：二樓的飲水機下週更換濾心，那兩天請學生到一樓裝水。',
+    '輔導室提醒：這學期的親職講座時間已經公告在網站上。',
+    '還有，午餐剩食太多，請各班導師加強宣導。',
+    '另外，校內教師研習下週三下午舉行，請大家準時出席。',
+    '最後，請老師們記得上下班簽到。以上，大家有沒有問題？',
+  ];
+  const studyReal = seg.real - (base - w.clock);
+  const step = Math.max(6, (studyReal - 40) / agenda.length);
+  agenda.forEach((l, i) => w.later.push({ at: base + 28 + i * step, fn: () => {
+    if (!p?.present || !w.meetingOn) return;
+    w.sayText(p, l, 5);
+    // 老師們偶爾回應
+    if (r.chance(0.45)) {
+      const ts = w.allTeachers().filter((x) => x.task?.label === '開會' && x.task.phase === 'do');
+      const who = ts.length ? r.pick(ts) : undefined;
+      if (who) w.later.push({ at: w.clock + 3, fn: () => w.sayText(who, r.pick(['好。', '收到。', '（點頭）', '（低頭改作業）', '（偷偷打哈欠）', '請問那天要調課嗎？']), 3) });
+    }
+  } }));
   if (patrol) {
-    w.later.push({ at: w.clock + 20, fn: () => patrolRound(w, patrol) });
-    w.later.push({ at: w.clock + seg.real * 0.55, fn: () => patrolRound(w, patrol) });
+    w.later.push({ at: base + 12, fn: () => patrolRound(w, patrol) });
+    w.later.push({ at: base + seg.real * 0.22, fn: () => patrolRound(w, patrol) });
   }
   w.later.push({ at: w.clock + seg.real - 6, fn: () => { w.meetingOn = false; } });
 }
@@ -294,7 +325,7 @@ export function patrolCheck(w: School, t: Agent) {
 
 /** 週二早自修：大部分人在座位寫作業 */
 export function tuesdayDecide(w: School, k: Kid): boolean {
-  if (!w.meetingOn || w.seg?.type !== 'arrive' || !w.rng.chance(0.65)) return false;
+  if (!w.meetingOn || w.seg?.type !== 'arrive' || w.clock < w.studyAt || !w.rng.chance(0.65)) return false;
   const s = w.map.seats[k.no];
   w.setTask(k, { kind: 'homework', label: '早自修寫作業', dest: { x: s.x, y: s.y }, phase: 'go', until: w.clock + w.rng.range(40, 80), face: 1, doAnim: 'desk' });
   return true;

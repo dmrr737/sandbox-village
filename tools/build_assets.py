@@ -343,7 +343,11 @@ for key, (folder, num) in {'c_stool': ('7_Art_Singles', 30), 'c_bonsai': ('7_Art
                            'c_cart': ('19_Hospital_SIngles', 62), 'c_bookshelf': ('5_Classroom_and_Library_Singles', 43),
                            'c_cabinet': ('2_Living_Room_Singles', 38), 'c_stall': ('3_Bathroom_Singles', 61),
                            'c_sink': ('3_Bathroom_Singles', 2), 'c_water': ('3_Bathroom_Singles', 123),
-                           'c_trash': ('19_Hospital_SIngles', 253), 'c_recycle': ('19_Hospital_SIngles', 254)}.items():
+                           'c_trash': ('19_Hospital_SIngles', 253), 'c_recycle': ('19_Hospital_SIngles', 254),
+                           # 玩家放的道具、午休棉被
+                           'i_ball': ('6_Music_and_Sport', 245), 'i_snack': ('10_Birthday_Party_Singles', 26),
+                           'i_note': ('5_Classroom_and_Library_Singles', 53), 'i_toy': ('15_Christmas_Singles', 84),
+                           'blanket_b': ('4_Bedroom_Singles', 57), 'blanket_p': ('4_Bedroom_Singles', 59)}.items():
     im = single(folder, '', num)
     manifest['objects'][key] = {'file': save(im, f'obj/{key}.png'), 'w': im.width, 'h': im.height}
 

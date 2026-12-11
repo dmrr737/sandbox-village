@@ -38,7 +38,8 @@ export const BREAK_SEC = 150;
 export const LONG_BREAK_SEC = 300; // 第二節下課
 export const LUNCH_SEC = 300;
 export const NAP_SEC = 150;
-export const ARRIVE_SEC = 150;
+/** 07:00 到校、打掃，08:00 早自修，到第一節 */
+export const ARRIVE_SEC = 250;
 export const LEAVE_SEC = 120;
 
 const cache = new Map<number, Segment[]>();
@@ -51,7 +52,7 @@ export function daySegments(weekday: number): Segment[] {
   const hit = cache.get(weekday);
   if (hit) return hit;
   const subj = TIMETABLE[weekday];
-  const segs: Segment[] = [{ type: 'arrive', start: hm(7, 40), end: PERIODS[0][0], real: ARRIVE_SEC, label: '早自習' }];
+  const segs: Segment[] = [{ type: 'arrive', start: hm(7, 0), end: PERIODS[0][0], real: ARRIVE_SEC, label: '早自習' }];
   const lastPeriod = subj.reduce((last, s, i) => (s ? i : last), 0);
   for (let i = 0; i <= lastPeriod; i++) {
     const [a, b] = PERIODS[i];
@@ -84,7 +85,9 @@ export function segmentAt(weekday: number, minute: number): Segment | null {
   return null;
 }
 
-export const DAY_START = hm(7, 40);
+export const DAY_START = hm(7, 0);
+/** 早自修開始（之前是打掃時間） */
+export const STUDY_START = hm(8, 0);
 
 /** 學期週數：一學期 20 週，第 10 週期中考、第 20 週期末考 */
 export const SEMESTER_WEEKS = 20;
