@@ -156,7 +156,18 @@ export class GameScene extends Phaser.Scene {
     if (!this.zoomed) { this.zoomed = true; cam.setZoom(Math.max(this.minZoom(), this.scale.width < 700 ? 2 : 3)); }
     cam.centerOn(11 * T, (w.map.teacherFront.y + 5.4) * T);
     cam.roundPixels = true;
+    if (!this.hooked) {
+      this.hooked = true;
+      app.on('goto', (p) => { const { x, y } = p as { x: number; y: number }; app.follow = false; this.cameras.main.centerOn(x * T, y * T); });
+      app.on('photo', () => this.game.renderer.snapshot((img) => {
+        const a = document.createElement('a');
+        a.href = (img as HTMLImageElement).src;
+        a.download = `class6c-photo-${Date.now()}.png`;
+        a.click();
+      }));
+    }
   }
+  private hooked = false;
 
   private drawGround(w: School) {
     if (this.textures.exists('ground')) this.textures.remove('ground');
@@ -354,7 +365,10 @@ export class GameScene extends Phaser.Scene {
     const w = app.world;
     if (w !== this.worldRef) return;
     const raw = Math.min(deltaMs, 100) / 1000;
-    if (!app.paused) w.advance(raw * app.speed, raw);
+    // 每日小考驗還沒作答時，夜晚先停住
+    const hold = !!w.night && !!w.quiz && w.quiz.picked === undefined;
+    if (!app.paused && !hold) w.advance(raw * app.speed, raw);
+    { const c = this.cameras.main; const v = c.worldView; app.view = { x0: v.x / T, y0: v.y / T, x1: v.right / T, y1: v.bottom / T }; }
     if (this.grabbed !== null) {
       const p = this.input.activePointer;
       const wp = this.cameras.main.getWorldPoint(p.x, p.y);

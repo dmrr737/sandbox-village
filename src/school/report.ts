@@ -1,5 +1,6 @@
 /** 班級週報：每週五放學後整理本週大事 */
 import type { School, Kid } from './world';
+import { orderContest, settleMission } from './play';
 
 export interface ReportItem { title: string; icon: string; who: string[]; text: string }
 export interface Report { week: number; semester: number; semWeek: number; items: ReportItem[]; headline: string }
@@ -61,6 +62,13 @@ export function makeReport(w: School): Report {
   items.push(sc
     ? { title: '本週名場面', icon: 'sun', who: sc.actors, text: `${sc.text}！` }
     : { title: '本週名場面', icon: 'sun', who: [], text: '本週平平淡淡，沒有什麼名場面。' });
+
+  const oc = orderContest(w);
+  items.push({ title: '秩序比賽', icon: oc.rank === 1 ? 'heart' : oc.rank === 2 ? 'blush' : 'drop', who: [], text: `六丙 ${oc.me} 分、六甲 ${oc.a} 分、六乙 ${oc.b} 分。${oc.rank === 1 ? '六丙第一名，拿到榮譽獎狀！' : oc.rank === 2 ? '六丙第二名，差一點點。' : '六丙第三名，下週少吵架、少被罵就會進步。'}` });
+  w.addLog('event', [], `本週秩序比賽第 ${oc.rank} 名（${oc.me} 分）。`);
+  if (oc.rank === 1) w.meta.stars += 2;
+  const ms = settleMission(w, oc.rank);
+  if (ms) items.push({ title: ms.ok ? '本週任務：達成！' : '本週任務：沒有達成', icon: ms.ok ? 'sparkle' : 'dots', who: [], text: `${ms.text}。${ms.ok ? '星星 +3！' : '下週再挑戰。'}` });
 
   const headline = sc ? `${sc.text}！` : '平靜的一週';
   return { week: w.week, semester: w.semester, semWeek: w.semWeek, items, headline };

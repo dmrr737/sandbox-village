@@ -6,6 +6,9 @@ import { ITEM_INFO, ItemKind } from '../school/items';
 import { SPECIAL_NAME } from '../school/events';
 import type { Report } from '../school/report';
 import { soundEnabled, setSound } from '../render/audio';
+import { praise, birthdayOf } from '../school/play';
+import { PLAY_HTML, QUIZ_HTML, initPlayUI, refreshPlayTop, onSticker, flash, renderQuiz, setSkipping, toggleMinimap, minimapOn } from './playui';
+import { award } from '../school/play';
 import './style.css';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
@@ -26,6 +29,8 @@ const SUBJECT_COLOR: Record<string, string> = { 國語: '#ff8a7a', 數學: '#6ba
 
 let chartSubject = '國語';
 
+export function openGradebook() { $('#gradebook').hidden = false; renderGradebook(); }
+
 export function initUI() {
   const root = $('#ui');
   root.innerHTML = `
@@ -41,15 +46,20 @@ export function initUI() {
       </div>
       <div class="tools">
         <button id="btn-items" title="放道具"><img class="px" src="assets/fx/gift.png" alt="">道具</button>
+        <button id="btn-stickers" title="貼紙簿和星星"><img class="px" src="assets/fx/sparkle.png" alt=""><b id="star-n">0</b><span class="lbl">・貼紙 <span id="stk-n"></span></span></button>
+        <button id="btn-roster" title="全班現在在做什麼">班級</button>
         <button id="btn-report" title="班級週報">週報</button>
-        <button id="btn-grades" title="全班成績">成績單</button>
-        <button id="btn-names" title="顯示名字">名字</button>
         <button id="btn-log" title="事件日誌">日誌</button>
-        <button id="btn-sound" title="音效">音效</button>
         <button id="btn-menu" title="選單">☰</button>
       </div>
     </div>
     <div id="menu" hidden>
+      <button data-act="grades">成績單</button>
+      <button data-act="names" id="btn-names">顯示名字</button>
+      <button data-act="sound" id="btn-sound">音效</button>
+      <button data-act="map" id="btn-map">小地圖</button>
+      <button data-act="quiz" id="btn-quiz">每日小考驗</button>
+      <button data-act="photo">拍照</button>
       <button data-act="save">存檔</button>
       <button data-act="export">匯出存檔</button>
       <button data-act="import">匯入存檔</button>
@@ -64,7 +74,8 @@ export function initUI() {
     <div id="itembar" hidden>${(Object.entries(ITEM_INFO) as [ItemKind, { icon: string; name: string }][]).map(([k, v]) => `<button data-item="${k}" title="放${v.name}">${app.manifest.objects['i_' + k] ? `<img src="assets/${app.manifest.objects['i_' + k].file}" alt="">` : v.icon}<small>${v.name}</small></button>`).join('')}</div>
     <div id="gradebook" class="modal" hidden></div>
     <div id="report" class="modal" hidden></div>
-    <div id="night" hidden><div class="moon"><img class="px" src="assets/fx/moon.png" alt=""></div><p id="night-text"></p></div>
+    <div id="night" hidden><div class="moon"><img class="px" src="assets/fx/moon.png" alt=""></div><p id="night-text"></p>${QUIZ_HTML}</div>
+    <div id="stk-toast" hidden></div>${PLAY_HTML}
     <div id="help" class="modal" hidden>
       <h3>六年丙班觀察日記</h3>
       <ul>
@@ -73,9 +84,12 @@ export function initUI() {
         <li><b>下指令</b>：面板上有「認真讀書」「睡一下」等按鈕，學生不一定會聽話。</li>
         <li><b>抓起來</b>：電腦按住學生拖曳；手機長按再拖。放開就會落回地面。</li>
         <li><b>放道具</b>：按「道具」選球、零食、紙條或玩具，再點地圖放下，看誰會去撿。</li>
+        <li><b>貼紙和星星</b>：看到新鮮事就會拿到貼紙，每張貼紙送一顆星星。星星可以用來「稱讚」學生，或在下課時請全班吃點心。</li>
+        <li><b>每日小考驗</b>：放學後會問一題今天發生的事，答對有星星（可以在選單關掉）。</li>
+        <li><b>找人</b>：按「班級」看每個人在做什麼；右下角的小地圖可以點一下移動鏡頭；畫面下方出現快報時按「去看」。</li>
         <li><b>週報、日記</b>：每週五放學後會出週報；點學生可以看他的小日記和人際關係。</li>
         <li><b>行事曆</b>：第 4 週星期二班親會；段考後幾週有運動會；萬聖節、聖誕節和校外教學也會出現；大約每兩週會去視聽教室聽一場講座。</li>
-        <li><b>時間</b>：依課表上課，一節課 5 分鐘、下課 2.5 分鐘。晚上和週末會自動跳過，可以用 2×～8× 快轉，或按「⏭ 跳過今日」（N 鍵）直接到放學。</li>
+        <li><b>時間</b>：依課表上課，一節課 5 分鐘、下課 2.5 分鐘。晚上和週末會自動跳過，可以用 2×～8× 快轉，或按「跳過今日」（N 鍵）直接到放學。</li>
         <li><b>考試</b>：第 2 週起，週一考英語、週四考國語、週五考數學；自然、社會、體育不定期評量；第 10、20 週是段考。</li>
         <li><b>鏡頭</b>：拖曳空地、方向鍵或 WASD 移動；滾輪或雙指縮放。</li>
       </ul>
@@ -95,9 +109,7 @@ export function initUI() {
     if (e.key === 'n' || e.key === 'N') skipToday();
     if (e.key === 'Escape') { app.select(null); $('#gradebook').hidden = true; $('#report').hidden = true; if (app.placing) { app.placing = null; refreshItems(); } }
   });
-  $('#btn-names').addEventListener('click', () => { app.showNames = !app.showNames; refreshTop(); });
   $('#btn-skip').addEventListener('click', skipToday);
-  $('#btn-sound').addEventListener('click', () => { setSound(!soundEnabled()); refreshTop(); });
   $('#btn-items').addEventListener('click', () => { const b = $('#itembar'); b.hidden = !b.hidden; if (b.hidden) app.placing = null; refreshItems(); });
   $('#itembar').addEventListener('click', (e) => {
     const k = (e.target as HTMLElement).closest<HTMLElement>('[data-item]')?.dataset.item as ItemKind | undefined;
@@ -118,13 +130,18 @@ export function initUI() {
   });
   $('#btn-log').addEventListener('click', () => $('#log').classList.toggle('collapsed'));
   $('#btn-menu').addEventListener('click', () => { const m = $('#menu'); m.hidden = !m.hidden; });
-  $('#btn-grades').addEventListener('click', () => { const g = $('#gradebook'); g.hidden = !g.hidden; if (!g.hidden) renderGradebook(); });
   $('#log-filter').addEventListener('click', () => { logOnlySelected = !logOnlySelected; renderLog(); });
   $('#help-close').addEventListener('click', () => { $('#help').hidden = true; try { localStorage.setItem('sv-school-help', '1'); } catch { /* 無痕模式 */ } });
   $('#menu').addEventListener('click', (e) => {
     const act = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]')?.dataset.act;
     if (!act) return;
     $('#menu').hidden = true;
+    if (act === 'grades') openGradebook();
+    if (act === 'names') { app.showNames = !app.showNames; refreshTop(); }
+    if (act === 'sound') { setSound(!soundEnabled()); refreshTop(); }
+    if (act === 'map') { toggleMinimap(); refreshTop(); }
+    if (act === 'quiz') { app.world.meta.quizOff = !app.world.meta.quizOff; refreshTop(); toast(app.world.meta.quizOff ? '每日小考驗已關閉' : '每日小考驗已開啟'); }
+    if (act === 'photo') { app.emit('photo'); award(app.world, 'photo'); toast('喀嚓！照片已下載'); }
     if (act === 'save') toast(app.save() ? '已存檔' : '存檔失敗');
     if (act === 'export') exportSave();
     if (act === 'import') $<HTMLInputElement>('#import-file').click();
@@ -155,6 +172,7 @@ export function initUI() {
     else if (t.closest('#p-follow')) { app.follow = !app.follow; renderPanel(true); }
     else if (t.closest('#p-rename')) startRename(k);
     else if (t.closest('#p-looks')) openLooks(k);
+    else if (t.closest('#p-praise')) { const err = praise(app.world, k.no); toast(err ?? `稱讚了 ${nameOf(k)}！`); renderPanel(true); }
     else if (t.closest('[data-cmd]')) {
       const kind = t.closest<HTMLElement>('[data-cmd]')!.dataset.cmd!;
       const ok = app.world.command(k.no, kind);
@@ -171,6 +189,7 @@ export function initUI() {
   app.on('looks', () => renderPanel(true));
   app.on('select', () => { renderPanel(true); if (logOnlySelected) renderLog(); });
   app.on('world', () => { hookWorld(); renderLog(); renderPanel(true); });
+  initPlayUI();
   hookWorld();
   renderLog();
   setSpeed(1);
@@ -186,7 +205,9 @@ function skipToday() {
   if (w.night) { toast('已經放學了'); return; }
   const day = w.day;
   let g = 0;
+  setSkipping(true);
   while (!w.night && w.day === day && g++ < 20000) w.advance(1, 1);
+  setSkipping(false);
   renderLog();
   toast(`${WEEKDAYS[day % 5]}過完了`);
 }
@@ -212,11 +233,15 @@ function refreshTop() {
     : seg?.type === 'arrive' && w.meetingOn ? `${rain}早自修（老師開會中）`
     : `${rain}${sp}${w.programLabel ?? seg?.label ?? ''}`;
   $('#btn-sound').textContent = soundEnabled() ? '音效：開' : '音效：關';
+  $('#btn-names').textContent = app.showNames ? '顯示名字：開' : '顯示名字：關';
+  $('#btn-map').textContent = minimapOn() ? '小地圖：開' : '小地圖：關';
+  $('#btn-quiz').textContent = w.meta.quizOff ? '每日小考驗：關' : '每日小考驗：開';
+  refreshPlayTop();
+  renderQuiz();
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((b) => {
     const s = Number(b.dataset.speed);
     b.classList.toggle('on', s === 0 ? app.paused : !app.paused && app.speed === s);
   });
-  $('#btn-names').classList.toggle('on', app.showNames);
   const night = $('#night');
   if (w.night) {
     if (night.hidden) {
@@ -232,7 +257,9 @@ function refreshTop() {
 let logOnlySelected = false;
 function hookWorld() {
   app.world.onReport = () => { reportIdx = app.world.reports.length - 1; renderReport(); };
+  app.world.onSticker = onSticker;
   app.world.onLog = (e) => {
+    flash(e);
     if (logOnlySelected && app.selected && !e.actors.includes(app.selected)) return;
     const list = $('#log-list');
     list.prepend(logItem(e));
@@ -268,9 +295,9 @@ function bar(label: string, v: number, cls: string) {
   const pct = Math.max(0, Math.min(100, v));
   return `<div class="bar ${cls}"><span>${label}</span><div><i style="width:${pct.toFixed(1)}%"></i></div></div>`;
 }
-const moodFace = (m: number) => `<img class="px" src="assets/fx/${m >= 80 ? 'heart' : m >= 60 ? 'blush' : m >= 40 ? 'music' : m >= 20 ? 'drop' : 'anger'}.png" alt="">`;
+export const moodFace = (m: number) => `<img class="px" src="assets/fx/${m >= 80 ? 'heart' : m >= 60 ? 'blush' : m >= 40 ? 'music' : m >= 20 ? 'drop' : 'anger'}.png" alt="">`;
 
-function doing(k: Kid): string {
+export function doing(k: Kid): string {
   if (!k.present) return app.world.segment ? '還沒到學校' : '在家';
   if (k.state === 'held') return '被神秘的力量抓著';
   if (k.state === 'flying') return '在空中飛';
@@ -305,7 +332,7 @@ function renderPanel(force: boolean) {
   if (!k) { panel.hidden = true; lastSig = ''; return; }
   if (renaming) return;
   panel.hidden = false;
-  const sig = JSON.stringify([k.no, k.name, Math.round(k.mood / 3), Math.round(k.stamina / 3), Math.round(k.focus * 30), Math.round(k.satiety / 3), doing(k), app.follow, chartSubject, w.log.length, Object.values(k.grades).reduce((s, g) => s + g.length, 0)]);
+  const sig = JSON.stringify([k.no, k.name, Math.round(k.mood / 3), Math.round(k.stamina / 3), Math.round(k.focus * 30), Math.round(k.satiety / 3), doing(k), app.follow, chartSubject, w.log.length, Object.values(k.grades).reduce((s, g) => s + g.length, 0), w.meta.stars, w.meta.praise[k.no], w.meta.praisedToday.includes(k.no)]);
   if (!force && sig === lastSig) return;
   lastSig = sig;
   const together = Object.entries(k.together).filter(([no]) => no !== k.no && w.kid(no)).sort((a, b) => b[1] - a[1]).slice(0, 3)
@@ -319,11 +346,12 @@ function renderPanel(force: boolean) {
       <div class="name"><b>${esc(nameOf(k))}</b>${k.name ? `<small>${k.no}號</small>` : ''}<button id="p-rename" title="命名">改名</button></div>
       <div class="actions"><button id="p-looks" title="編輯樣貌">外觀</button><button id="p-follow" class="${app.follow ? 'on' : ''}" title="鏡頭跟隨">跟隨</button><button id="p-close" title="關閉">✕</button></div>
     </header>
-    <p class="sub">${k.sex === 'M' ? '男生' : '女生'}・六年丙班</p>
+    <p class="sub">${k.sex === 'M' ? '男生' : '女生'}・六年丙班・生日：${bdayText(k)}</p>
     <p class="doing">${moodFace(k.mood)} ${esc(doing(k))}</p>
     <div class="bars">${bar('心情', k.mood, 'mood')}${bar('體力', k.stamina, 'st')}${bar('專注', k.focus * 100, 'mp')}${bar('飽足', k.satiety, 'food')}</div>
     <h4>給 ${esc(nameOf(k))} 的指示</h4>
     <div class="cmds">${COMMANDS.map(([c, l, tip]) => `<button data-cmd="${c}" title="${tip}" ${k.present ? '' : 'disabled'}>${l}</button>`).join('')}</div>
+    <div class="praise"><button id="p-praise" ${k.present && !w.meta.praisedToday.includes(k.no) && w.meta.stars > 0 ? '' : 'disabled'} title="花一顆星星稱讚他：心情變好、更專心，也比較願意聽話（每人每天一次）"><img class="px" src="assets/fx/heart.png" alt="">稱讚（1 顆星星）</button><span class="muted">${w.meta.praisedToday.includes(k.no) ? '今天稱讚過了・' : ''}被稱讚 ${w.meta.praise[k.no] ?? 0} 次・還有 ${w.meta.stars} 顆</span></div>
     <h4>成績</h4>
     <div class="tabs">${tabs}</div>
     ${chart(k, chartSubject)}
@@ -337,6 +365,12 @@ function renderPanel(force: boolean) {
     <ol class="story diary">${diary(k)}</ol>
     <h4>最近的事</h4>
     <ol class="story">${story}</ol>`;
+}
+
+function bdayText(k: Kid): string {
+  const w = app.world;
+  const d = birthdayOf(w, k.no);
+  return k.no === w.birthday ? '就是今天！' : `第${Math.floor(d / 5) + 1}週${WEEKDAYS[d % 5]}`;
 }
 
 function rels(k: Kid): string {

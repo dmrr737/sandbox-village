@@ -20,6 +20,8 @@ class App {
   showNames = true;
   /** 正在放道具 */
   placing: ItemKind | null = null;
+  /** 鏡頭目前看到的範圍（格） */
+  view = { x0: 0, y0: 0, x1: 0, y1: 0 };
   private listeners: Record<string, ((arg?: unknown) => void)[]> = {};
 
   on(ev: string, fn: (arg?: unknown) => void) {

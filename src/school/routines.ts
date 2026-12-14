@@ -391,6 +391,8 @@ export const DISHES: Record<string, [number, string[]]> = {
   內餡換成芝麻的奶皇包: [0.2, ['我的奶皇呢？', '芝麻包就芝麻包，幹嘛叫奶皇包。', '其實芝麻也不錯。']],
 };
 
+export const MENU_ALL = [...MAINS, ...SIDES, ...SOUPS];
+
 export function pickMenu(w: School) {
   const r = w.rng;
   w.menu = [r.pick(MAINS), r.pick(SIDES), r.pick(SOUPS)];

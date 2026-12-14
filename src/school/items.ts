@@ -2,6 +2,7 @@
 import type { School, Kid, Agent } from './world';
 import { isWalkable } from './map';
 import { findPath } from '../sim/path';
+import { award } from './play';
 import { addRel2, note, newGossip, scene, stat } from './social';
 
 export type ItemKind = 'ball' | 'snack' | 'note' | 'toy';
@@ -21,6 +22,9 @@ export function placeItem(w: School, kind: ItemKind, x: number, y: number): bool
   if (!isWalkable(w.map, Math.floor(x), Math.floor(y))) return false;
   w.items.push({ id: ++w.itemSeq, kind, x, y });
   if (w.items.length > 12) w.items.shift();
+  award(w, 'item');
+  w.meta.n['item_' + kind] = 1;
+  if ((['ball', 'snack', 'note', 'toy'] as const).every((x) => w.meta.n['item_' + x])) award(w, 'item4');
   return true;
 }
 

@@ -16,6 +16,7 @@ import { makeReport, Report } from './report';
 import { Item, itemDecide, itemArrived, itemTick, itemsInClass } from './items';
 import { signLog, signLogMeet, deliverLog, deliverLogArrived, sciLunch, sciNap, sciChatTick, startTag, tagTick, hideArrived, TagGame } from './routines';
 import { AFTER_KIDS, maybeAfterTeacherComes, afterLeave, afterStart, afterArrived, afterTick, hwChecked, afterDecide, mondayAssembly, lineUp, tuesdayMeeting, patrolCheck, tuesdayDecide, teacherSneak, teacherBack, pickMenu, dishComment } from './routines';
+import { Meta, newMeta, onLogMeta, award, makeQuiz, dayStart, birthdayParty, Quiz, StickerDef } from './play';
 import { SpecialKind, Critter, planDay, specialBefore, specialAfter, updateCritters, groupExperiment, planLecture, startLecture, endLecture } from './events';
 
 export const SAVE_VERSION = 2;
@@ -171,6 +172,11 @@ export class School {
   patrolCd?: number;
   teacherOut = false;
   menu?: string[];
+  /** 玩家的貼紙、星星 */
+  meta: Meta = newMeta(1);
+  quiz?: Quiz;
+  birthday?: string;
+  onSticker?: (s: StickerDef) => void;
   sciLunch = new Set<string>();
   tagGames: TagGame[] = [];
   tagSeq = 0;
@@ -213,6 +219,7 @@ export class School {
 
   constructor(seed = 1) {
     this.rng = new Rng(seed);
+    this.meta = newMeta(seed * 7919 + 13);
     this.map = buildSchool();
   }
 
@@ -375,6 +382,7 @@ export class School {
     this.log.push(e);
     if (this.log.length > 800) this.log.splice(0, this.log.length - 800);
     this.onLog?.(e);
+    onLogMeta(this, e);
   }
 
   say(a: Agent, situation: string, target?: Agent, sec = 4) {
@@ -474,7 +482,7 @@ export class School {
     for (const k of this.kids) if (k.away) {
       k.present = true; k.x = k.away.x; k.y = k.away.y; k.away = undefined; k.task = undefined;
     }
-    if (seg.type === 'arrive') { planDay(this); planLecture(this); }
+    if (seg.type === 'arrive') { planDay(this); planLecture(this); dayStart(this); }
     maybeAfterTeacherComes(this, seg);
     if (specialBefore(this, seg)) return;
     // 校長偶爾出現在辦公室，偶爾回校長室
@@ -599,6 +607,7 @@ export class School {
       case 'lunch': {
         const r = this.rng;
         pickMenu(this);
+        birthdayParty(this);
         sciLunch(this, seg);
         for (const k of this.kids) if (k.present) {
           k.task = undefined;
@@ -736,6 +745,7 @@ export class School {
     this.later = [];
     this.assemblyOn = false; this.meetingOn = false;
     this.night = { left: NIGHT_SEC, label: fri ? '週末' : '夜晚', weekend: fri };
+    this.quiz = makeQuiz(this);
     writeDiaries(this);
     if (fri) {
       const rep = makeReport(this);
@@ -744,6 +754,8 @@ export class School {
       for (const k of this.kids) k.wk = {};
       this.scenes = this.scenes.filter((x) => this.day - x.day < 1);
       this.onReport?.(rep);
+      award(this, 'week1');
+      if (this.semWeek === SEMESTER_WEEKS) award(this, 'sem');
     }
     this.addLog('world', [], fri ? `第 ${this.week} 週結束，週末到了。` : `${WEEKDAYS[this.weekday]}放學了。`);
     this.onNight?.();
@@ -2227,7 +2239,7 @@ export class School {
   // ---------- 玩家 ----------
   setLook(no: string, look: Look) {
     const k = this.kid(no);
-    if (k) k.look = { ...look };
+    if (k) { k.look = { ...look }; award(this, 'look'); }
   }
 
   rename(no: string, name: string) {
@@ -2250,8 +2262,11 @@ export class School {
     if (kind === 'play') obey += 0.2;
     if (kind === 'sleep' && seg?.type === 'class') obey -= 0.2;
     if (k.cryUntil) obey -= 0.3;
+    // 常被稱讚的孩子比較願意聽
+    obey += Math.min(0.15, (this.meta.praise[k.no] ?? 0) * 0.015);
     if (!this.rng.chance(clamp(obey, 0.05, 0.98))) { this.say(k, 'obeyNo'); return false; }
     this.say(k, 'obeyYes');
+    award(this, 'obey');
     const dur = seg ? seg.real : 60;
     if (kind === 'calm') { k.anger = 0; if (['fight', 'tease', 'rough'].includes(k.task?.kind ?? '')) k.task = undefined; k.mood = clamp(k.mood + 5, 0, 100); return true; }
     if (kind === 'friend') {
@@ -2276,6 +2291,7 @@ export class School {
     if (k.task?.target) { const o = this.kid(k.task.target); if (o?.task?.target === k.no) o.task = undefined; }
     k.task = undefined; k.state = 'held'; k.anim = 'held'; k.flight = undefined;
     this.say(k, 'held');
+    award(this, 'grab');
     return true;
   }
 
@@ -2307,7 +2323,7 @@ export class School {
     return JSON.stringify({
       v: SAVE_VERSION, day: this.day, minute: this.minute, clock: this.clock, rng: this.rng.state,
       kids: this.kids.map((k) => ({ ...k, task: undefined, bubble: undefined, flight: undefined, state: 'normal' })),
-      plan: this.plan, lecturePlan: this.lecturePlan, gossip: this.gossip, gossipSeq: this.gossipSeq, reports: this.reports, scenes: this.scenes,
+      meta: this.meta, plan: this.plan, lecturePlan: this.lecturePlan, gossip: this.gossip, gossipSeq: this.gossipSeq, reports: this.reports, scenes: this.scenes,
       teacherLook: this.teacher.look, staffV: 2, staffLooks: this.staff.map((x) => [x.id, x.look]), log: this.log.slice(-400), savedAt: Date.now(),
     });
   }
@@ -2319,6 +2335,7 @@ export class School {
     w.day = d.day; w.rng.state = d.rng; w.log = d.log; w.clock = d.clock ?? 0;
     for (const e of w.log) e.text = e.text.replace('（又是他）', '');
     w.kids = d.kids;
+    w.meta = { ...newMeta(d.rng ?? 1), ...(d.meta ?? {}) };
     w.plan = d.plan; w.lecturePlan = d.lecturePlan; w.gossip = d.gossip ?? []; w.gossipSeq = d.gossipSeq ?? 0; w.reports = d.reports ?? []; w.scenes = d.scenes ?? [];
     for (const k of w.kids) { k.x = w.map.gate.x; k.y = w.map.gate.y; k.away = undefined; k.hiddenUntil = undefined; k.lateClass = undefined; k.nextCheck = 0; k.cryUntil = undefined; k.cmd = undefined; k.downUntil = undefined; }
     w.teacher = { id: 'T', x: w.map.teacherDesk.x, y: w.map.teacherDesk.y, dir: 3, anim: 'idle', present: true, state: 'normal', look: d.teacherLook };

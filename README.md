@@ -29,6 +29,7 @@ python3 tools/build_assets.py <放 modernexteriors-win.zip 和 moderninteriors-w
 | `src/school/data/students.json` | 學生設定（後台隱藏數值） |
 | `src/school/profiles.ts` | 由角色特性轉成的行為規則 |
 | `src/school/lines.ts` | 台詞模板 |
+| `src/school/play.ts` | 玩家這一側：貼紙簿、星星、稱讚、每日小考驗、本週任務、生日、秩序比賽 |
 | `src/sim/` | 共用工具：亂數、尋路 |
 | `src/render/` | Phaser 畫面：地圖、角色合成、動畫、輸入 |
 | `src/ui/` | HTML 介面：資訊面板、日誌、選單 |
