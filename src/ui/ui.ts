@@ -9,6 +9,7 @@ import { soundEnabled, setSound } from '../render/audio';
 import { praise, birthdayOf } from '../school/play';
 import { PLAY_HTML, QUIZ_HTML, initPlayUI, refreshPlayTop, onSticker, flash, renderQuiz, setSkipping, toggleMinimap, minimapOn } from './playui';
 import { award } from '../school/play';
+import { growthOf, stageOf, gv } from '../school/growth';
 import './style.css';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
@@ -85,6 +86,7 @@ export function initUI() {
         <li><b>抓起來</b>：電腦按住學生拖曳；手機長按再拖。放開就會落回地面。</li>
         <li><b>放道具</b>：按「道具」選球、零食、紙條或玩具，再點地圖放下，看誰會去撿。</li>
         <li><b>貼紙和星星</b>：看到新鮮事就會拿到貼紙，每張貼紙送一顆星星。星星可以用來「稱讚」學生，或在下課時請全班吃點心。</li>
+        <li><b>成長</b>：常被你稱讚、提醒讀書、勸架的學生會慢慢改變（比較少遲到、上課比較專心、考得比較好），沒人關心又常被罵的會慢慢變差。點學生可以看「成長」。</li>
         <li><b>每日小考驗</b>：放學後會問一題今天發生的事，答對有星星（可以在選單關掉）。</li>
         <li><b>找人</b>：按「班級」看每個人在做什麼；右下角的小地圖可以點一下移動鏡頭；畫面下方出現快報時按「去看」。</li>
         <li><b>週報、日記</b>：每週五放學後會出週報；點學生可以看他的小日記和人際關係。</li>
@@ -332,7 +334,7 @@ function renderPanel(force: boolean) {
   if (!k) { panel.hidden = true; lastSig = ''; return; }
   if (renaming) return;
   panel.hidden = false;
-  const sig = JSON.stringify([k.no, k.name, Math.round(k.mood / 3), Math.round(k.stamina / 3), Math.round(k.focus * 30), Math.round(k.satiety / 3), doing(k), app.follow, chartSubject, w.log.length, Object.values(k.grades).reduce((s, g) => s + g.length, 0), w.meta.stars, w.meta.praise[k.no], w.meta.praisedToday.includes(k.no)]);
+  const sig = JSON.stringify([k.no, k.name, Math.round(k.mood / 3), Math.round(k.stamina / 3), Math.round(k.focus * 30), Math.round(k.satiety / 3), doing(k), app.follow, chartSubject, w.log.length, Object.values(k.grades).reduce((s, g) => s + g.length, 0), w.meta.stars, w.meta.praise[k.no], w.meta.praisedToday.includes(k.no), Math.round(gv(k) * 200), k.grow?.care, k.grow?.log.length]);
   if (!force && sig === lastSig) return;
   lastSig = sig;
   const together = Object.entries(k.together).filter(([no]) => no !== k.no && w.kid(no)).sort((a, b) => b[1] - a[1]).slice(0, 3)
@@ -352,6 +354,7 @@ function renderPanel(force: boolean) {
     <h4>給 ${esc(nameOf(k))} 的指示</h4>
     <div class="cmds">${COMMANDS.map(([c, l, tip]) => `<button data-cmd="${c}" title="${tip}" ${k.present ? '' : 'disabled'}>${l}</button>`).join('')}</div>
     <div class="praise"><button id="p-praise" ${k.present && !w.meta.praisedToday.includes(k.no) && w.meta.stars > 0 ? '' : 'disabled'} title="花一顆星星稱讚他：心情變好、更專心，也比較願意聽話（每人每天一次）"><img class="px" src="assets/fx/heart.png" alt="">稱讚（1 顆星星）</button><span class="muted">${w.meta.praisedToday.includes(k.no) ? '今天稱讚過了・' : ''}被稱讚 ${w.meta.praise[k.no] ?? 0} 次・還有 ${w.meta.stars} 顆</span></div>
+    ${growHtml(k)}
     <h4>成績</h4>
     <div class="tabs">${tabs}</div>
     ${chart(k, chartSubject)}
@@ -365,6 +368,19 @@ function renderPanel(force: boolean) {
     <ol class="story diary">${diary(k)}</ol>
     <h4>最近的事</h4>
     <ol class="story">${story}</ol>`;
+}
+
+function growHtml(k: Kid): string {
+  const g = growthOf(k);
+  const st = stageOf(k);
+  const pct = ((g.v + 0.4) / 1.4) * 100;
+  const c = g.care;
+  const total = c.praise + c.study + c.calm + c.friend;
+  const care = total ? `你的陪伴：稱讚 ${c.praise} 次・提醒讀書 ${c.study} 次・勸架 ${c.calm} 次・介紹朋友 ${c.friend} 次` : '還沒有陪過他。稱讚、提醒讀書、勸架都會讓他慢慢改變。';
+  const logs = g.log.slice(-4).reverse().map((x) => `<li><small>W${Math.floor(x.day / 5) + 1}</small>${esc(x.text)}</li>`).join('');
+  return `<h4>成長</h4>
+    <div class="grow ${st.n < 0 ? 'low' : st.n > 0 ? 'up' : ''}"><b>${st.label}</b><div class="gbar"><i style="width:${pct.toFixed(1)}%"></i><u></u></div></div>
+    <p class="muted">${care}</p>${logs ? `<ul class="glog">${logs}</ul>` : ''}`;
 }
 
 function bdayText(k: Kid): string {

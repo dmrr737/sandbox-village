@@ -1,6 +1,8 @@
 /** 班級週報：每週五放學後整理本週大事 */
 import type { School, Kid } from './world';
 import { orderContest, settleMission } from './play';
+import { growthReport } from './growth';
+import { SEMESTER_WEEKS } from './schedule';
 
 export interface ReportItem { title: string; icon: string; who: string[]; text: string }
 export interface Report { week: number; semester: number; semWeek: number; items: ReportItem[]; headline: string }
@@ -69,6 +71,8 @@ export function makeReport(w: School): Report {
   if (oc.rank === 1) w.meta.stars += 2;
   const ms = settleMission(w, oc.rank);
   if (ms) items.push({ title: ms.ok ? '本週任務：達成！' : '本週任務：沒有達成', icon: ms.ok ? 'sparkle' : 'dots', who: [], text: `${ms.text}。${ms.ok ? '星星 +3！' : '下週再挑戰。'}` });
+
+  items.push(...growthReport(w, w.semWeek === SEMESTER_WEEKS));
 
   const headline = sc ? `${sc.text}！` : '平靜的一週';
   return { week: w.week, semester: w.semester, semWeek: w.semWeek, items, headline };

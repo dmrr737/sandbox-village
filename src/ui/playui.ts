@@ -160,7 +160,7 @@ function renderRoster() {
 }
 
 // ---------- 快報 ----------
-const FLASH_TYPES = new Set(['fight', 'cry', 'special', 'discipline', 'item']);
+const FLASH_TYPES = new Set(['fight', 'cry', 'special', 'discipline', 'item', 'growth']);
 const FLASH_RE = /本週任務：|鬼抓人，|的生日！|自然教室跟|蟑螂|鴿子飛進|停電了|地震演練|切了螢幕|起鬨|請全班吃|溜出學校|校長巡堂時發現/;
 let flashKid: string | null = null;
 let flashTimer = 0;

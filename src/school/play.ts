@@ -5,6 +5,7 @@
 import type { School, LogEntry } from './world';
 import { note, scene, addRel } from './social';
 import { MENU_ALL } from './routines';
+import { onPraise } from './growth';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -83,6 +84,11 @@ export const STICKERS: StickerDef[] = [
   { id: 'quiz', group: '我做的事', name: '有在看喔', hint: '答對一次每日小考驗', icon: 'question' },
   { id: 'quiz10', group: '我做的事', name: '名偵探', hint: '答對 10 次每日小考驗', icon: 'question' },
   { id: 'photo', group: '我做的事', name: '攝影師', hint: '拍一張照片', icon: 'sun' },
+  { id: 'grow1', group: '我做的事', name: '有一點點改變', hint: '陪一位學生，直到他開始改變', icon: 'heart', re: /（有一點點改變）/ },
+  { id: 'grow3', group: '我做的事', name: '進步很多', hint: '讓一位學生進步很多', icon: 'sparkle', re: /（進步很多）/ },
+  { id: 'grow4', group: '我做的事', name: '脫胎換骨', hint: '讓一位學生脫胎換骨', icon: 'sun', re: /（脫胎換骨）/ },
+  { id: 'coach', group: '我做的事', name: '提醒有用！', hint: '提醒讀書後，他真的考得比較好', icon: 'notes', re: /被提醒認真讀書之後/ },
+  { id: 'ontime', group: '我做的事', name: '準時到校', hint: '讓愛遲到的人準時到校', icon: 'sun', re: /準時到校/ },
   { id: 'mission', group: '我做的事', name: '任務達成', hint: '完成一次本週任務', icon: 'sparkle' },
   { id: 'mission5', group: '我做的事', name: '任務達人', hint: '完成 5 次本週任務', icon: 'sparkle' },
   { id: 'week1', group: '我做的事', name: '第一份週報', hint: '看完整整一週', icon: 'mail' },
@@ -134,6 +140,7 @@ export function praise(w: School, no: string): string | null {
   w.sayText(k, w.rng.pick(THANKS_BY[no] ?? THANKS), 3);
   w.fx('heart', k.x, k.y - 1.2);
   note(k, '今天好像有人偷偷稱讚我，心情變得很好。', 1.6);
+  onPraise(w, k);
   award(w, 'praise');
   count(w, 'praiseWeek');
   if (!(m.praisedWeek ??= []).includes(no)) m.praisedWeek.push(no);
@@ -173,7 +180,7 @@ export interface Quiz {
   picked?: number;
 }
 
-const QUIZ_TYPES = new Set(['scold', 'late', 'homework', 'score', 'fight', 'cry', 'item', 'nap', 'discipline', 'special', 'test']);
+const QUIZ_TYPES = new Set(['growth', 'scold', 'late', 'homework', 'score', 'fight', 'cry', 'item', 'nap', 'discipline', 'special', 'test']);
 
 export function makeQuiz(w: School): Quiz | undefined {
   if (w.meta.quizOff) return undefined;

@@ -264,3 +264,14 @@ button:disabled { opacity: 0.45; cursor: default; }
   #stk-toast { top: 150px; }
   #menu { top: 100px; }
 }
+
+/* 成長 */
+.grow { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; font-size: 13px; }
+.grow b { white-space: nowrap; }
+.grow.up b { color: var(--pos); } .grow.low b { color: var(--neg); }
+.gbar { position: relative; height: 8px; background: rgba(255, 255, 255, 0.1); border-radius: 4px; overflow: hidden; }
+.gbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--neg), #ffd45c 30%, var(--pos)); border-radius: 4px; transition: width 0.3s; }
+.gbar u { position: absolute; left: 28.57%; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, 0.55); }
+.glog { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; }
+.glog li { padding: 2px 0; } .glog small { color: var(--muted); margin-right: 6px; }
+.log-growth { color: var(--pos); }

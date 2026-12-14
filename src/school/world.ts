@@ -16,6 +16,7 @@ import { makeReport, Report } from './report';
 import { Item, itemDecide, itemArrived, itemTick, itemsInClass } from './items';
 import { signLog, signLogMeet, deliverLog, deliverLogArrived, sciLunch, sciNap, sciChatTick, startTag, tagTick, hideArrived, TagGame } from './routines';
 import { AFTER_KIDS, maybeAfterTeacherComes, afterLeave, afterStart, afterArrived, afterTick, hwChecked, afterDecide, mondayAssembly, lineUp, tuesdayMeeting, patrolCheck, tuesdayDecide, teacherSneak, teacherBack, pickMenu, dishComment } from './routines';
+import { Growth, gv, growthOf, onObey, onCoached, onGrade, growthNight, issueOf } from './growth';
 import { Meta, newMeta, onLogMeta, award, makeQuiz, dayStart, birthdayParty, Quiz, StickerDef } from './play';
 import { SpecialKind, Critter, planDay, specialBefore, specialAfter, updateCritters, groupExperiment, planLecture, startLecture, endLecture } from './events';
 
@@ -107,6 +108,8 @@ export interface Kid extends Agent {
   /** 今天發生的事（寫日記用） */
   today?: { t: string; w: number }[];
   diary?: { day: number; text: string }[];
+  /** 成長（玩家陪伴造成的慢慢改變） */
+  grow?: Growth;
 }
 
 export interface LogEntry { t: number; day: number; type: string; actors: string[]; text: string }
@@ -496,10 +499,15 @@ export class School {
         for (const k of this.kids) {
           k.present = false; k.task = undefined; k.tookQuiz = false; k.scolded = 0;
           k.x = this.map.gate.x + this.rng.range(-1, 1); k.y = this.map.gate.y;
-          const late = this.prof(k.no).late && this.rng.chance(0.75);
+          const habit = !!this.prof(k.no).late;
+          const g = gv(k);
+          // 慣性遲到的人成長後會慢慢準時
+          const onTime = habit && g > 0.1 && this.rng.chance(clamp(g * 1.1, 0, 0.9));
+          const late = habit && !onTime && this.rng.chance(0.75);
+          if (onTime) { const kk = k; this.later.push({ at: this.clock + 2, fn: () => { const gg = growthOf(kk); gg.onTime = (gg.onTime ?? 0) + 1; if (gg.onTime <= 3 || gg.onTime % 10 === 0) this.addLog('growth', [kk.no], gg.onTime <= 3 ? `${this.callName(kk)} 今天準時到校了！` : `${this.callName(kk)} 已經準時到校 ${gg.onTime} 次了！`); note(kk, '今天沒有遲到，老師嚇了一跳。', 2.5); } }); }
           // 07:00～08:00 陸陸續續到校（05 慣性遲到除外）
           k.arriveAt = late ? this.rng.range(9 * 60, 11 * 60)
-            : this.prof(k.no).late ? this.rng.range(STUDY_START + 5, seg.end - 2)
+            : habit && !onTime ? this.rng.range(STUDY_START + 5, seg.end - 2)
             : seg.start + (TRACK.includes(k.no) ? this.rng.range(0, 20) : this.rng.range(0, 57));
         }
         this.assemblyOn = false; this.meetingOn = false; this.teacherOut = false;
@@ -731,7 +739,7 @@ export class School {
         if (!k.present) continue;
         const p = (k.prep[seg.subject] ??= { sum: 0, n: 0 });
         p.sum += k.focus; p.n += 1;
-        if (k.cmd?.kind === 'study') k.studied[seg.subject] = (k.studied[seg.subject] ?? 0) + 1;
+        if (k.cmd?.kind === 'study') { k.studied[seg.subject] = (k.studied[seg.subject] ?? 0) + 1; onCoached(k, seg.subject); }
       }
     }
     for (const k of this.kids) if (k.cmd && k.cmd.until <= this.clock + 1) k.cmd = undefined;
@@ -746,6 +754,7 @@ export class School {
     this.assemblyOn = false; this.meetingOn = false;
     this.night = { left: NIGHT_SEC, label: fri ? '週末' : '夜晚', weekend: fri };
     this.quiz = makeQuiz(this);
+    growthNight(this);
     writeDiaries(this);
     if (fri) {
       const rep = makeReport(this);
@@ -773,7 +782,11 @@ export class School {
       k.state = 'normal'; k.flight = undefined;
       // 晚上寫作業：被叫去認真讀書的隔天比較會交
       const bonus = (k.studied.__hw ?? 0) > 0 ? 0.15 : 0;
-      k.hwReady = r.chance(clamp(d.homework + bonus, 0, 1));
+      const base = r.chance(clamp(d.homework + bonus, 0, 1));
+      // 成長後比較會把作業寫完；變差的人更常缺交
+      const g = gv(k);
+      k.hwReady = g >= 0 ? base || r.chance(g * 0.7) : base && !r.chance(-g * 0.6);
+      if (!base && k.hwReady) note(k, '昨天有把作業寫完才去玩，今天可以交了。', 1.5);
       k.studied.__hw = 0;
     }
     this.addLog('world', [], `第 ${this.week} 週${WEEKDAYS[this.weekday]}，新的一天開始了。`);
@@ -827,11 +840,12 @@ export class School {
     mean += (d.int - 12) * 0.4;
     if (subject === '體育') mean += (d.str + d.agi - 22) * 0.35;
     mean += Math.min(2, k.studied[subject] ?? 0) * 2.5;
-    mean += (k.mood - 65) * 0.04 + (d.luk - 10) * 0.15 - penalty;
+    mean += (k.mood - 65) * 0.04 + (d.luk - 10) * 0.15 - penalty + gv(k) * 5;
     const sd = Math.max(2.5, 8.5 - d.luk * 0.3) * (kind === 'midterm' || kind === 'final' ? 1.15 : 1);
     let score = this.rng.normal(mean, sd);
     const [lo, hi] = tier === 'strong' ? [72, 100] : tier === 'mid' ? [48, 92] : [12, 78];
     score = Math.round(clamp(score, lo, hi));
+    const before = k.grades[subject].slice(-4).map((x) => x.score);
     k.grades[subject].push({ sem: this.semester, week: this.semWeek, unit: unitOf(subject, this.semWeek), kind, score, day: this.day });
     k.prep[subject] = { sum: 0, n: 0 };
     k.studied[subject] = 0;
@@ -841,6 +855,7 @@ export class School {
     const kindName = kind === 'quiz' ? '小考' : kind === 'eval' ? '評量' : kind === 'midterm' ? '期中考' : '期末考';
     note(k, `${subject}${kindName}考了 ${score} 分，${score >= 90 ? '超開心！' : score >= 70 ? '還可以。' : score >= 50 ? '有點糟……' : '完蛋了……'}`, kind === 'quiz' || kind === 'eval' ? 1 : 2.5);
     if (score >= 100) scene(this, `${this.callName(k)} ${subject}${kindName}考了一百分`, 3.5, [k.no]);
+    onGrade(this, k, subject, score, before, kindName);
     return score;
   }
 
@@ -1519,8 +1534,11 @@ export class School {
     const afternoon = (seg?.period ?? 0) >= 5;
     const r = this.rng;
     // 科任老師的課：喜歡的課比較乖，討厭的課（美勞、本土）比較會吵、會睡
-    const mis = (tp?.misbehave ?? 1) * (1 + hater * 0.8) * (this.classStyle === 'serious' ? 0.7 : 1);
-    const slp = (tp?.sleep ?? 1) * (1 + hater * 0.8) * (this.lessonRoom === 'av' ? 1.6 : 1);
+    const gk = gv(k);
+    const mis = (tp?.misbehave ?? 1) * (1 + hater * 0.8) * (this.classStyle === 'serious' ? 0.7 : 1) * (1 - gk * 0.55);
+    // 成長中的孩子偶爾會看得出來在忍耐
+    if (gk >= 0.15 && issueOf(this, k) === 'move' && r.chance(0.04)) { this.sayText(k, r.pick(['（忍住，坐好……）', '（不能亂跑……）', '（專心、專心）']), 2.5); this.fx('sparkle', k.x, k.y - 1.2); return; }
+    const slp = (tp?.sleep ?? 1) * (1 + hater * 0.8) * (this.lessonRoom === 'av' ? 1.6 : 1) * (1 - Math.max(0, gk) * 0.5);
     const sleepP = ((p.cls.sleep ?? 0) + (afternoon ? p.cls.sleepAfternoon ?? 0 : 0) + (p.cls.sleepSubjects?.[seg?.subject ?? ''] ?? 0) + (k.stamina < 25 ? 0.15 : 0) + (slp > 1 ? 0.025 * (slp - 1) : 0)) * slp + (k.cmd?.kind === 'sleep' ? 1 : 0);
     if (!sleeping && r.chance(sleepP)) { this.misbehave(k, 'sleep'); return; }
     if (p.cls.leaveSeat && r.chance(p.cls.leaveSeat * mis)) { this.misbehave(k, 'leaveSeat'); return; }
@@ -1723,7 +1741,7 @@ export class School {
       for (const [no, tv] of Object.entries(d.targets)) {
         const o = this.kid(no);
         if (!o?.present || o.state !== 'normal') continue;
-        const chance = d.conflict * tv.v * 0.004 * (0.5 + k.anger / 40);
+        const chance = d.conflict * tv.v * 0.004 * (0.5 + k.anger / 40) * (1 - gv(k) * 0.5);
         if (r.chance(chance)) return this.startConflict(k, o);
       }
     }
@@ -2048,7 +2066,7 @@ export class School {
         break;
       }
       case 'read': k.anim = 'desk'; if (talk) { t.next = this.clock + 20; if (r.chance(0.3)) this.say(k, 'read'); } break;
-      case 'study': k.anim = 'desk'; if (talk) { t.next = this.clock + 15; this.say(k, 'study'); k.studied.__hw = (k.studied.__hw ?? 0) + 1; const s = this.nextQuizSubject(); if (s) k.studied[s] = Math.min(2, (k.studied[s] ?? 0) + 0.5); } break;
+      case 'study': k.anim = 'desk'; if (talk) { t.next = this.clock + 15; this.say(k, 'study'); k.studied.__hw = (k.studied.__hw ?? 0) + 1; const s = this.nextQuizSubject(); if (s) { k.studied[s] = Math.min(2, (k.studied[s] ?? 0) + 0.5); if (k.cmd?.kind === 'study') onCoached(k, s, 0.5); } } break;
       case 'violin': k.anim = 'idle'; k.dir = 3; if (talk) { t.next = this.clock + 4; this.say(k, 'violin'); this.fx('music', k.x, k.y - 1.8); } break;
       case 'slime': k.anim = 'pickup'; if (talk) { t.next = this.clock + r.range(5, 9); if (r.chance(0.5)) this.say(k, 'slime'); this.fx('slime', k.x, k.y - 1); } break;
       case 'homework': k.anim = 'desk'; if (talk) { t.next = this.clock + 15; if (r.chance(0.4)) this.say(k, 'homework'); } break;
@@ -2263,10 +2281,11 @@ export class School {
     if (kind === 'sleep' && seg?.type === 'class') obey -= 0.2;
     if (k.cryUntil) obey -= 0.3;
     // 常被稱讚的孩子比較願意聽
-    obey += Math.min(0.15, (this.meta.praise[k.no] ?? 0) * 0.015);
+    obey += Math.min(0.15, (this.meta.praise[k.no] ?? 0) * 0.015) + gv(k) * 0.15;
     if (!this.rng.chance(clamp(obey, 0.05, 0.98))) { this.say(k, 'obeyNo'); return false; }
     this.say(k, 'obeyYes');
     award(this, 'obey');
+    onObey(this, k, kind);
     const dur = seg ? seg.real : 60;
     if (kind === 'calm') { k.anger = 0; if (['fight', 'tease', 'rough'].includes(k.task?.kind ?? '')) k.task = undefined; k.mood = clamp(k.mood + 5, 0, 100); return true; }
     if (kind === 'friend') {
